@@ -1,0 +1,49 @@
+"""Typed settings, read from IG_* environment variables or backend/.env."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal, Self
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+REPO_DIR = BACKEND_DIR.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="IG_", env_file=BACKEND_DIR / ".env", extra="ignore"
+    )
+
+    environment: Literal["development", "test", "production"] = "development"
+    # No default on purpose: a shared fallback secret would let anyone forge tokens.
+    secret_key: SecretStr = Field(min_length=32)
+    database_url: str = f"sqlite:///{(REPO_DIR / 'storage' / 'intelliguard.db').as_posix()}"
+    storage_dir: Path = REPO_DIR / "storage"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    access_token_minutes: int = Field(15, ge=1, le=60)
+    refresh_token_days: int = Field(7, ge=1, le=90)
+    refresh_grace_seconds: int = Field(10, ge=0, le=60)
+    password_link_hours: int = Field(24, ge=1, le=168)
+    cookie_secure: bool = False
+
+    max_failed_logins: int = Field(5, ge=3)
+    lockout_minutes: int = Field(5, ge=1)
+    auth_requests_per_minute: int = Field(30, ge=1)
+
+    @model_validator(mode="after")
+    def _production_is_safe(self) -> Self:
+        if self.environment == "production" and not self.cookie_secure:
+            raise ValueError("IG_COOKIE_SECURE must be true in production")
+        return self
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]

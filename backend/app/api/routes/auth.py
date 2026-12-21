@@ -1,0 +1,94 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Cookie, Depends, Response
+
+from app.api.deps import CurrentActor, Db, Info, limit_auth_attempts
+from app.core.config import get_settings
+from app.schemas.identity import (
+    AccessTokenOut,
+    ChangePasswordIn,
+    LoginIn,
+    MeOut,
+    SessionOut,
+    SetPasswordIn,
+    UserOut,
+    Workspace,
+)
+from app.services import auth_service, settings_service
+from app.services.auth_service import IssuedTokens
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+COOKIE = "ig_refresh"
+COOKIE_PATH = "/api/v1/auth"
+
+RefreshCookie = Annotated[str | None, Cookie(alias=COOKIE)]
+Limited = Depends(limit_auth_attempts)
+
+
+def _respond(response: Response, tokens: IssuedTokens) -> AccessTokenOut:
+    if tokens.refresh_token:
+        response.set_cookie(
+            COOKIE,
+            tokens.refresh_token,
+            expires=tokens.refresh_expires_at,
+            path=COOKIE_PATH,
+            httponly=True,
+            samesite="strict",
+            secure=get_settings().cookie_secure,
+        )
+    return AccessTokenOut(access_token=tokens.access_token, expires_in=tokens.expires_in)
+
+
+@router.post("/login", dependencies=[Limited])
+def login(data: LoginIn, response: Response, db: Db, info: Info) -> AccessTokenOut:
+    return _respond(response, auth_service.login(db, data.identifier, data.password, info))
+
+
+@router.post("/refresh")
+def refresh(response: Response, db: Db, info: Info, token: RefreshCookie = None) -> AccessTokenOut:
+    return _respond(response, auth_service.refresh(db, token, info))
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response, db: Db, info: Info, token: RefreshCookie = None) -> None:
+    auth_service.logout(db, token, info)
+    response.delete_cookie(
+        COOKIE,
+        path=COOKIE_PATH,
+        httponly=True,
+        samesite="strict",
+        secure=get_settings().cookie_secure,
+    )
+
+
+@router.get("/me")
+def me(actor: CurrentActor, db: Db) -> MeOut:
+    return MeOut(
+        user=UserOut.model_validate(actor.user),
+        permissions=sorted(actor.permissions),
+        workspace=Workspace(**settings_service.get_all(db).model_dump()),
+    )
+
+
+@router.post("/change-password", status_code=204, dependencies=[Limited])
+def change_password(data: ChangePasswordIn, actor: CurrentActor, db: Db) -> None:
+    auth_service.change_password(db, actor, data.current_password, data.new_password)
+
+
+@router.post("/set-password", status_code=204, dependencies=[Limited])
+def set_password(data: SetPasswordIn, db: Db, info: Info) -> None:
+    auth_service.set_password_with_link(db, data.token, data.new_password, info)
+
+
+@router.get("/sessions")
+def sessions(actor: CurrentActor, db: Db) -> list[SessionOut]:
+    return [
+        SessionOut.model_validate(s).model_copy(update={"is_current": s.id == actor.session_id})
+        for s in auth_service.list_sessions(db, actor.user.id)
+    ]
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+def revoke_session(session_id: uuid.UUID, actor: CurrentActor, db: Db) -> None:
+    auth_service.revoke_own_session(db, actor, session_id)

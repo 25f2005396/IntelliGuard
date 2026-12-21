@@ -1,0 +1,87 @@
+"""Administration commands. Run with: python -m app.cli create-admin"""
+
+import argparse
+import getpass
+import sys
+
+from pydantic import TypeAdapter, ValidationError
+from sqlalchemy import select
+
+from app.core.errors import AppError
+from app.core.permissions import SUPER_ADMIN
+from app.core.security import hash_password
+from app.database.session import new_session
+from app.models import Role, User
+from app.schemas.identity import Email, FullName, NewPassword, Username
+from app.services import audit_service, auth_service, user_service
+from app.services.context import RequestInfo
+
+
+def create_admin(username: str, email: str, full_name: str, password: str) -> User:
+    """Create a Super Administrator directly. This is how the first account is made."""
+    user = User(
+        username=TypeAdapter(Username).validate_python(username),
+        email=TypeAdapter(Email).validate_python(email),
+        full_name=TypeAdapter(FullName).validate_python(full_name),
+    )
+    TypeAdapter(NewPassword).validate_python(password)
+    auth_service.check_password_strength(user, password)
+    with new_session() as db:
+        user_service.sync_permissions(db)
+        if db.scalar(
+            select(User.id).where((User.username == user.username) | (User.email == user.email))
+        ):
+            raise ValueError("That username or email is already in use.")
+        user.role = db.scalars(select(Role).where(Role.key == SUPER_ADMIN)).one()
+        user.password_hash = hash_password(password)
+        db.add(user)
+        db.flush()
+        audit_service.record(
+            db,
+            "users.create",
+            RequestInfo(),
+            actor_label="command line",
+            target=("user", user.id, user.username),
+            details={"role": SUPER_ADMIN},
+        )
+        db.commit()
+    return user
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.cli")
+    commands = parser.add_subparsers(dest="command", required=True)
+    admin = commands.add_parser("create-admin", help="create a Super Administrator")
+    admin.add_argument("--username")
+    admin.add_argument("--email")
+    admin.add_argument("--name")
+    admin.add_argument(
+        "--password-stdin", action="store_true", help="read the password from standard input"
+    )
+    args = parser.parse_args()
+
+    username = args.username or input("Username: ")
+    email = args.email or input("Email: ")
+    name = args.name or input("Full name: ")
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\r\n")
+    else:
+        password = getpass.getpass("Password (at least 12 characters): ")
+        if password != getpass.getpass("Repeat password: "):
+            print("The passwords do not match.", file=sys.stderr)
+            return 1
+    try:
+        user = create_admin(username, email, name, password)
+    except ValidationError as error:
+        for item in error.errors():
+            print(f"Not valid: {item['msg']}", file=sys.stderr)
+        return 1
+    except (AppError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(f"Created Super Administrator '{user.username}'.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

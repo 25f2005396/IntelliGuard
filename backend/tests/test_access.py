@@ -1,0 +1,179 @@
+import pytest
+from fastapi.routing import APIRoute
+
+from tests.conftest import error_code, role_id
+
+ANY = "00000000-0000-0000-0000-000000000000"
+PUBLIC = {
+    "/api/v1/auth/login",
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/logout",
+    "/api/v1/auth/set-password",
+}
+# (method, path, roles besides super_admin that may call it)
+MATRIX = [
+    ("GET", "/users", {"security_admin"}),
+    ("GET", f"/users/{ANY}", {"security_admin"}),
+    ("POST", "/users", set()),
+    ("PATCH", f"/users/{ANY}", set()),
+    ("POST", f"/users/{ANY}/password-link", set()),
+    ("POST", f"/users/{ANY}/revoke-sessions", set()),
+    ("GET", "/roles", {"security_admin"}),
+    ("GET", "/permissions", {"security_admin"}),
+    ("PUT", f"/roles/{ANY}/permissions", set()),
+    ("GET", "/settings", {"security_admin"}),
+    ("GET", "/settings/timezones", {"security_admin"}),
+    ("PATCH", "/settings", set()),
+    ("GET", "/audit-logs", {"security_admin"}),
+    ("GET", "/system/status", {"security_admin", "security_operator", "viewer"}),
+]
+
+
+def api_operations(client):
+    for path, methods in client.app.openapi()["paths"].items():
+        if path.startswith("/api/v1"):
+            yield from ((m.upper(), path) for m in methods)
+
+
+def test_every_endpoint_requires_sign_in(client):
+    operations = list(api_operations(client))
+    assert len(operations) > 15
+    for method, path in operations:
+        if path in PUBLIC:
+            continue
+        url = path
+        for name in ("user_id", "role_id", "session_id"):
+            url = url.replace(f"{{{name}}}", ANY)
+        assert client.request(method, url).status_code == 401, (method, path)
+
+
+def test_matrix_covers_every_permissioned_endpoint(client):
+    listed = {(m, p.replace(ANY, "*")) for m, p, _ in MATRIX}
+    actual = set()
+    for method, path in api_operations(client):
+        short = path.removeprefix("/api/v1")
+        if not short.startswith("/auth"):
+            actual.add(
+                (method, "/".join("*" if s.startswith("{") else s for s in short.split("/")))
+            )
+    assert listed == actual
+
+
+@pytest.mark.parametrize("role", ["security_admin", "security_operator", "viewer"])
+def test_roles_reach_only_what_they_should(make_user, role):
+    user = make_user(role, "casey")
+    for method, path, allowed in MATRIX:
+        status = user(method, path, json={} if method in ("POST", "PATCH", "PUT") else None)
+        assert (status.status_code != 403) == (role in allowed), (role, method, path)
+
+
+def test_user_lifecycle(admin, make_user):
+    user = make_user("viewer", "vera")
+    found = admin("GET", "/users", params={"search": "VERA"}).json()
+    assert found["total"] == 1 and found["items"][0]["is_pending"] is False
+    assert admin("GET", "/users", params={"search": "%"}).json()["total"] == 0
+
+    updated = admin(
+        "PATCH",
+        f"/users/{user.id}",
+        json={"full_name": "Vera B", "role_id": role_id(admin, "security_operator")},
+    ).json()
+    assert (updated["full_name"], updated["role"]["key"]) == ("Vera B", "security_operator")
+
+    assert admin("PATCH", f"/users/{user.id}", json={"is_active": False}).status_code == 200
+    assert user("GET", "/auth/me").status_code == 401
+    assert admin("POST", f"/users/{user.id}/password-link").status_code == 409
+
+
+def test_duplicate_users_conflict(admin, make_user):
+    make_user("viewer", "vera")
+    body = {"username": "VERA", "email": "x@example.com", "full_name": "V"}
+    response = admin("POST", "/users", json=body | {"role_id": role_id(admin, "viewer")})
+    assert response.status_code == 409
+    assert response.json()["error"]["details"] == {"field": "username"}
+
+
+def test_pagination(admin, make_user):
+    for name in ("abe", "bea", "cal"):
+        make_user("viewer", name)
+    pages = [admin("GET", "/users", params={"page_size": 2, "page": n}).json() for n in (1, 2)]
+    names = [u["username"] for p in pages for u in p["items"]]
+    assert pages[0]["total"] == 4 and sorted(names) == ["abe", "bea", "cal", "root"]
+    assert admin("GET", "/users", params={"page_size": 101}).status_code == 422
+
+
+def test_admin_cannot_lock_themselves_out(admin):
+    me = admin("GET", "/auth/me").json()["user"]["id"]
+    for change in ({"is_active": False}, {"role_id": role_id(admin, "viewer")}):
+        assert admin("PATCH", f"/users/{me}", json=change).status_code == 409
+
+
+def test_last_super_admin_is_protected(app, admin, make_user):
+    from app.database.session import new_session
+    from app.models import User
+
+    second = make_user("super_admin", "sam")
+    me = admin("GET", "/auth/me").json()["user"]["id"]
+    assert second("PATCH", f"/users/{me}", json={"is_active": False}).status_code == 200
+    # An invited account that never set a password does not count as a working administrator.
+    import uuid
+
+    with new_session() as db:
+        root = db.get(User, uuid.UUID(me))
+        root.is_active, root.password_hash = True, None
+        db.commit()
+    from app.core.errors import Conflict
+    from app.services.user_service import _ensure_another_super_admin
+
+    with new_session() as db, pytest.raises(Conflict):
+        _ensure_another_super_admin(db, db.get(User, uuid.UUID(second.id)))
+
+
+def test_no_escalation_through_delegated_permissions(admin, make_user):
+    delegate = make_user("security_admin", "dana")
+    make_user("viewer", "vera")
+    grants = ["users.read", "users.manage", "roles.manage", "system.read"]
+    path = f"/roles/{role_id(admin, 'security_admin')}/permissions"
+    assert admin("PUT", path, json={"permissions": grants}).status_code == 200
+
+    body = {"username": "evil", "email": "e@example.com", "full_name": "E"}
+    root_role = role_id(admin, "super_admin")
+    assert delegate("POST", "/users", json=body | {"role_id": root_role}).status_code == 403
+    root = admin("GET", "/auth/me").json()["user"]["id"]
+    assert delegate("PATCH", f"/users/{root}", json={"full_name": "Hi"}).status_code == 403
+    assert delegate("POST", f"/users/{root}/password-link").status_code == 403
+    assert delegate("POST", f"/users/{root}/revoke-sessions").status_code == 403
+    # Cannot grant a permission it lacks, even to a lower role.
+    viewer_path = f"/roles/{role_id(admin, 'viewer')}/permissions"
+    assert delegate("PUT", viewer_path, json={"permissions": ["audit.read"]}).status_code == 403
+    assert delegate("PUT", viewer_path, json={"permissions": ["users.read"]}).status_code == 200
+
+
+def test_super_admin_role_is_fixed(admin):
+    path = f"/roles/{role_id(admin, 'super_admin')}/permissions"
+    assert admin("PUT", path, json={"permissions": []}).status_code == 409
+
+
+def test_permission_changes_apply_at_once_and_survive_restart(admin, make_user):
+    from app.database.session import new_session
+    from app.services.user_service import sync_permissions
+
+    viewer = make_user("viewer", "vera")
+    path = f"/roles/{role_id(admin, 'viewer')}/permissions"
+    admin("PUT", path, json={"permissions": ["audit.read"]})
+    with new_session() as db:
+        sync_permissions(db)
+    assert viewer("GET", "/audit-logs").status_code == 200
+    assert error_code(viewer("GET", "/system/status")) == "forbidden"
+
+
+def test_routes_are_synchronous(client):
+    """Database calls block, so an async endpoint would stall the event loop."""
+    import inspect
+
+    from app.api.routes import auth, system, users
+
+    for module in (auth, users, system):
+        for route in module.router.routes:
+            assert isinstance(route, APIRoute)
+            assert not inspect.iscoroutinefunction(route.endpoint), route.path
