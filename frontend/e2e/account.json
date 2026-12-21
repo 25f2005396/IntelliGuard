@@ -1,0 +1,6 @@
+{
+  "note": "Used only for the throwaway database that server.py creates",
+  "username": "e2e-root",
+  "email": "root@e2e.example.com",
+  "password": "only for browser tests"
+}

@@ -1,0 +1,164 @@
+"use client";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Activity, ChevronDown, KeyRound, LayoutDashboard, LogOut, Menu, ScrollText, Settings, UserRound, Users, X,
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { DropdownMenu } from "radix-ui";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Wordmark } from "@/components/wordmark";
+import { useMe } from "@/hooks/use-me";
+import { signOut } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { useToasts } from "@/store/toasts";
+
+/** Only pages that work are listed. Later phases add their own entries. */
+const NAV = [
+  { group: "Monitor", items: [{ href: "/", label: "Command Center", icon: LayoutDashboard, needs: null }] },
+  {
+    group: "Administration",
+    items: [
+      { href: "/users", label: "Users", icon: Users, needs: "users.read" },
+      { href: "/roles", label: "Roles", icon: KeyRound, needs: "users.read" },
+      { href: "/settings", label: "System Settings", icon: Settings, needs: "settings.read" },
+    ],
+  },
+  {
+    group: "Oversight",
+    items: [
+      { href: "/system", label: "Observability", icon: Activity, needs: "system.read" },
+      { href: "/audit", label: "Audit Log", icon: ScrollText, needs: "audit.read" },
+    ],
+  },
+];
+
+function Navigation({ onNavigate }: { onNavigate: () => void }) {
+  const pathname = usePathname();
+  const { can } = useMe();
+  return (
+    <nav aria-label="Main" className="space-y-5 px-3">
+      {NAV.map(({ group, items }) => {
+        const visible = items.filter((item) => !item.needs || can(item.needs));
+        if (!visible.length) return null;
+        return (
+          <div key={group}>
+            <h2 className="mb-1 px-2 text-[13px] text-muted">{group}</h2>
+            <ul className="space-y-0.5">
+              {visible.map(({ href, label, icon: Icon }) => (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    onClick={onNavigate}
+                    aria-current={pathname === href ? "page" : undefined}
+                    className="flex h-8 items-center gap-2.5 rounded-md px-2 text-muted hover:bg-raised hover:text-ink aria-[current=page]:bg-raised aria-[current=page]:font-medium aria-[current=page]:text-ink"
+                  >
+                    <Icon aria-hidden className="size-4" />
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+function Clock({ timeZone }: { timeZone: string }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <time dateTime={now.toISOString()} className="hidden text-[13px] text-muted tabular-nums sm:block">
+      {now.toLocaleTimeString("en-GB", { timeZone })} <span>{timeZone.replaceAll("_", " ")}</span>
+    </time>
+  );
+}
+
+const menuItem = "flex items-center gap-2.5 rounded-sm px-2 py-1.5 outline-none data-highlighted:bg-line";
+
+function UserMenu() {
+  const { user } = useMe();
+  const router = useRouter();
+  const client = useQueryClient();
+  const show = useToasts((s) => s.show);
+  const leave = async () => {
+    try {
+      await signOut();
+      router.replace("/login");
+      client.clear();
+    } catch {
+      show("Sign-out failed, so you are still signed in. Try again.", "critical");
+    }
+  };
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <Button variant="ghost" className="text-ink">
+          {user.full_name}
+          <ChevronDown aria-hidden className="text-muted" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 w-56 rounded-md border border-line-strong/60 bg-raised p-1 shadow-xl">
+          <div className="border-b border-line px-2 pb-2 pt-1.5">
+            <p className="truncate font-medium">{user.username}</p>
+            <p className="text-[13px] text-muted">{user.role.name}</p>
+          </div>
+          <DropdownMenu.Item className={cn(menuItem, "mt-1")} onSelect={() => router.push("/account")}>
+            <UserRound aria-hidden className="size-4 text-muted" /> Your account
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={leave}>
+            <LogOut aria-hidden className="size-4 text-muted" /> Sign out
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { workspace } = useMe();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
+      <a href="#main" className="sr-only z-[70] rounded-md bg-ink px-3 py-2 text-ground focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
+        Skip to content
+      </a>
+      {open && <div aria-hidden onClick={() => setOpen(false)} className="fixed inset-0 z-20 bg-black/60 lg:hidden" />}
+      <aside
+        onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+        className={cn(
+          "fixed inset-y-0 left-0 z-30 w-60 overflow-y-auto border-r border-line bg-panel lg:sticky lg:top-0 lg:block lg:h-dvh",
+          !open && "hidden",
+        )}
+      >
+        <div className="mb-3 flex h-14 items-center justify-between pl-5 pr-3">
+          <Wordmark />
+          <Button variant="ghost" size="icon" aria-label="Close menu" className="lg:hidden" onClick={() => setOpen(false)}>
+            <X />
+          </Button>
+        </div>
+        <Navigation onNavigate={() => setOpen(false)} />
+      </aside>
+      <div className="min-w-0">
+        <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-line bg-ground px-4 lg:px-6">
+          <Button variant="ghost" size="icon" aria-label="Open menu" className="lg:hidden" onClick={() => setOpen(true)}>
+            <Menu />
+          </Button>
+          <span className="mr-auto truncate font-medium">{workspace.organization_name}</span>
+          <Clock timeZone={workspace.timezone} />
+          <UserMenu />
+        </header>
+        <main id="main" className="mx-auto max-w-7xl px-4 py-6 lg:px-6">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/* Design tokens. Severity colours carry meaning and are never used as decoration. */
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-ground: #0b1018;
+  --color-panel: #111824;
+  --color-raised: #182132;
+  --color-line: #243148;
+  --color-line-strong: #60718c;
+  --color-ink: #e6ebf3;
+  --color-muted: #97a5b9;
+
+  --color-critical: #f2717b;
+  --color-high: #f0954f;
+  --color-medium: #e2c152;
+  --color-info: #72aaf2;
+  --color-ok: #55c291;
+
+  --radius-sm: 3px;
+  --radius-md: 5px;
+}
+
+:root {
+  color-scheme: dark;
+}
+body {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+::selection {
+  background: #2f4a72;
+}
+:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
+}
+button:not(:disabled),
+[role="menuitem"] {
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

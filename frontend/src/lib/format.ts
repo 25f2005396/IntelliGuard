@@ -1,0 +1,77 @@
+/** Every timestamp is shown in the timezone configured in System Settings. */
+export function formatDateTime(iso: string | null, timeZone: string): string {
+  if (!iso) return "Never";
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+    .format(new Date(iso))
+    .replace(",", "");
+}
+
+export function formatBytes(bytes: number): string {
+  const gb = bytes / 1024 ** 3;
+  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
+}
+
+export function formatDuration(fromIso: string, toIso: string): string {
+  const minutes = Math.max(0, Math.floor((Date.parse(toIso) - Date.parse(fromIso)) / 60_000));
+  const [days, hours, mins] = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60];
+  if (days) return `${days}d ${hours}h`;
+  return hours ? `${hours}h ${mins}m` : `${mins}m`;
+}
+
+const ACTIONS: Record<string, string> = {
+  "auth.login": "Signed in",
+  "auth.logout": "Signed out",
+  "auth.change_password": "Changed password",
+  "auth.set_password": "Set password from link",
+  "auth.revoke_session": "Ended a session",
+  "auth.refresh_reuse": "Reused session token blocked",
+  "users.create": "Created user",
+  "users.update": "Updated user",
+  "users.password_link": "Issued password link",
+  "users.revoke_sessions": "Signed user out everywhere",
+  "roles.update_permissions": "Changed role permissions",
+  "settings.update": "Changed settings",
+};
+const FAILED: Record<string, string> = {
+  "auth.login": "Sign-in failed",
+  "auth.change_password": "Password change failed",
+};
+
+export function describeAction(action: string, outcome: "success" | "failure"): string {
+  return (outcome === "failure" && FAILED[action]) || ACTIONS[action] || action;
+}
+
+/** Turns audit details such as {"role": {"from": "a", "to": "b"}} into text. */
+export function describeDetails(details: Record<string, unknown>): string {
+  return Object.entries(details)
+    .filter(([, value]) => !(Array.isArray(value) && value.length === 0))
+    .map(([key, value]) => {
+      const name = key.replaceAll("_", " ");
+      if (value && typeof value === "object" && "from" in value && "to" in value)
+        return `${name}: ${value.from} → ${value.to}`;
+      return `${name}: ${Array.isArray(value) ? value.join(", ") : String(value).replaceAll("_", " ")}`;
+    })
+    .join("; ");
+}
+
+export function describeDevice(userAgent: string | null): string {
+  if (!userAgent) return "Unknown device";
+  const browser =
+    [["Edg/", "Edge"], ["Firefox/", "Firefox"], ["Chrome/", "Chrome"], ["Safari/", "Safari"]].find(
+      ([token]) => userAgent.includes(token!),
+    )?.[1] ?? "Unknown browser";
+  const system =
+    [["Windows", "Windows"], ["Android", "Android"], ["iPhone", "iPhone"], ["Mac OS", "macOS"], ["Linux", "Linux"]].find(
+      ([token]) => userAgent.includes(token!),
+    )?.[1] ?? "unknown system";
+  return `${browser} on ${system}`;
+}
