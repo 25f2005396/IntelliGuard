@@ -1,0 +1,32 @@
+import { create } from "zustand";
+import type { Camera, CameraStatus } from "@/types/api";
+
+type LiveState = {
+  /** "waiting" until the first snapshot; "interrupted" after losing the connection. */
+  state: "waiting" | "live" | "interrupted";
+  cameras: Record<string, CameraStatus>;
+  replace: (statuses: CameraStatus[]) => void;
+  update: (status: CameraStatus) => void;
+  interrupt: () => void;
+  reset: () => void;
+};
+
+export const useLive = create<LiveState>((set) => ({
+  state: "waiting",
+  cameras: {},
+  replace: (statuses) =>
+    set({ state: "live", cameras: Object.fromEntries(statuses.map((s) => [s.camera_id, s])) }),
+  update: (status) => set((s) => ({ cameras: { ...s.cameras, [status.camera_id]: status } })),
+  interrupt: () => set({ state: "interrupted" }),
+  reset: () => set({ state: "waiting", cameras: {} }),
+}));
+
+const OFF = { status: "stopped", error: null, width: null, height: null, captured_fps: null, processed_fps: null, latency_ms: null } as const;
+
+/** The newest known state: pushed updates first, else what came with the camera itself. */
+export function useCameraLive(camera: Camera): CameraStatus {
+  const pushed = useLive((s) => s.cameras[camera.id]);
+  const isLive = useLive((s) => s.state === "live");
+  if (pushed) return pushed;
+  return isLive && !camera.is_enabled ? { ...OFF, camera_id: camera.id } : camera.live;
+}

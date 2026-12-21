@@ -1,4 +1,5 @@
 import { useSession } from "@/store/session";
+import type { Video } from "@/types/api";
 
 const BASE = "/api/v1";
 
@@ -22,9 +23,9 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: string; body?: unknown; query?: Record<string, unknown> };
+type Options = { method?: string; body?: unknown; query?: Record<string, unknown>; signal?: AbortSignal };
 
-async function send(path: string, { method = "GET", body, query }: Options): Promise<Response> {
+async function send(path: string, { method = "GET", body, query, signal }: Options): Promise<Response> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
@@ -32,12 +33,14 @@ async function send(path: string, { method = "GET", body, query }: Options): Pro
   const token = useSession.getState().accessToken;
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const raw = body instanceof Blob;
+  if (body !== undefined) headers["Content-Type"] = raw ? "application/octet-stream" : "application/json";
   try {
     return await fetch(`${BASE}${path}${params.size ? `?${params}` : ""}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+      body: body === undefined || raw ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "unreachable", "Cannot reach the IntelliGuard server.");
@@ -75,16 +78,31 @@ function refreshAccess(): Promise<void> {
   return refreshing;
 }
 
-export async function api<T>(path: string, options: Options = {}): Promise<T> {
+async function authorized(path: string, options: Options): Promise<Response> {
   const token = useSession.getState().accessToken;
   if (!token) await refreshAccess();
-  let response = await send(path, options);
-  if (response.status === 401 && token) {
-    // Skip the refresh if another request already obtained a newer token.
-    if (useSession.getState().accessToken === token) await refreshAccess();
-    response = await send(path, options);
-  }
-  return parse<T>(response);
+  const response = await send(path, options);
+  if (response.status !== 401 || !token) return response;
+  // Skip the refresh if another request already obtained a newer token.
+  if (useSession.getState().accessToken === token) await refreshAccess();
+  return send(path, options);
+}
+
+export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  return parse<T>(await authorized(path, options));
+}
+
+/** The body of an endless response, such as live video. */
+export async function openStream(path: string, options: Options): Promise<ReadableStream<Uint8Array>> {
+  const response = await authorized(path, options);
+  if (!response.ok || !response.body) return parse(response);
+  return response.body;
+}
+
+/** A token that has just been accepted by the server, for connections that cannot retry. */
+export async function freshToken(): Promise<string> {
+  await api("/auth/me");
+  return useSession.getState().accessToken ?? "";
 }
 
 export async function signIn(identifier: string, password: string): Promise<void> {
@@ -98,4 +116,17 @@ export async function signIn(identifier: string, password: string): Promise<void
 export async function signOut(): Promise<void> {
   await publicApi("/auth/logout", { method: "POST" });
   useSession.getState().setAccessToken(null);
+}
+
+/** Below the limit of 10 MB at which the Next.js proxy silently cuts requests off. */
+const PIECE = 4 * 1024 * 1024;
+
+export async function uploadVideo(file: File, onProgress: (percent: number) => void, signal: AbortSignal): Promise<Video> {
+  const { upload_id } = await api<{ upload_id: string }>("/videos/uploads", { method: "POST", signal });
+  for (let offset = 0; offset < file.size; offset += PIECE) {
+    const piece = file.slice(offset, offset + PIECE);
+    await api(`/videos/uploads/${upload_id}`, { method: "PUT", query: { offset }, body: piece, signal });
+    onProgress(Math.round(((offset + piece.size) / file.size) * 100));
+  }
+  return api("/videos", { method: "POST", body: { upload_id, filename: file.name }, signal });
 }

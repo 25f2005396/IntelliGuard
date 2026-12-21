@@ -65,6 +65,51 @@ export type SystemStatus = {
   storage_used_bytes: number;
   storage_total_bytes: number;
   gpus: Gpu[];
+  vision: {
+    state: "idle" | "running" | "restarting";
+    restarts: number;
+    memory_bytes: number | null;
+    active_cameras: number;
+    video_viewers: number;
+    live_connections: number;
+  };
   active_users: number;
   active_sessions: number;
 };
+export type CameraState = "stopped" | "connecting" | "online" | "reconnecting" | "ended";
+export type CameraStatus = {
+  camera_id: string;
+  status: CameraState;
+  error: string | null;
+  width: number | null;
+  height: number | null;
+  captured_fps: number | null;
+  processed_fps: number | null;
+  latency_ms: number | null;
+};
+export type CameraGroup = { id: string; name: string };
+export type Video = { id: string; original_name: string; size_bytes: number; width: number; height: number };
+export type Camera = {
+  id: string;
+  name: string;
+  location: string;
+  group: CameraGroup | null;
+  source_type: "webcam" | "network" | "video";
+  source_label: string | null;
+  has_credentials: boolean | null;
+  webcam_index: number | null;
+  video: Video | null;
+  loop_video: boolean | null;
+  max_width: number;
+  target_fps: number;
+  is_enabled: boolean;
+  last_connected_at: string | null;
+  live: CameraStatus;
+};
+export type CameraSource =
+  | { kind: "webcam"; index: number }
+  | { kind: "network"; url: string; username?: string; password?: string }
+  | { kind: "video"; video_id: string; loop: boolean };
+export type CameraTest = { ok: boolean; error: string | null; width: number | null; height: number | null; image: string | null };
+export type HealthEntry = Omit<CameraStatus, "camera_id" | "width" | "height"> & { observed_at: string };
+export type SurveillanceStatus = { total: number; enabled: number; online: number; cameras: CameraStatus[] };

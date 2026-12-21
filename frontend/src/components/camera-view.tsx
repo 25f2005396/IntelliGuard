@@ -1,0 +1,77 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Status } from "@/components/ui/display";
+import type { RegisterVideo } from "@/hooks/use-video-stream";
+import { useMe } from "@/hooks/use-me";
+import { describeError, STATES } from "@/lib/camera";
+import { cn } from "@/lib/cn";
+import { useCameraLive } from "@/store/live";
+import type { Camera } from "@/types/api";
+
+export function CameraState({ camera }: { camera: Camera }) {
+  const live = useCameraLive(camera);
+  const { label, tone } = STATES[live.status];
+  return <Status tone={live.error && live.status === "stopped" ? "critical" : tone}>{label}</Status>;
+}
+
+/** One picture with its state. The video itself comes from the stream shared by the whole page. */
+export function CameraView({ camera, register, interrupted, fill }: {
+  camera: Camera;
+  register: RegisterVideo;
+  interrupted: boolean;
+  /** Take all the height available instead of a fixed 16:9 shape. */
+  fill?: boolean;
+}) {
+  const { workspace } = useMe();
+  const live = useCameraLive(camera);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const clock = useRef<HTMLSpanElement>(null);
+  const [hasPicture, setHasPicture] = useState(false);
+  const online = live.status === "online";
+
+  useEffect(() => {
+    const format = new Intl.DateTimeFormat("en-GB", { timeZone: workspace.timezone, timeStyle: "medium" });
+    return register(camera.id, (image, header) => {
+      const target = canvas.current;
+      if (!target) return;
+      if (target.width !== header.width || target.height !== header.height) {
+        target.width = header.width;
+        target.height = header.height;
+      }
+      target.getContext("2d")?.drawImage(image, 0, 0);
+      // Written directly, because rendering React for every frame would be wasteful.
+      if (clock.current) clock.current.textContent = format.format(header.captured_at * 1000);
+      setHasPicture(true);
+    });
+  }, [camera.id, register, workspace.timezone]);
+
+  const problem = !online
+    ? (describeError(live.error) ?? { stopped: "This camera is off.", connecting: "Connecting…", ended: "The video has ended.", reconnecting: "Reconnecting…", online: "" }[live.status])
+    : interrupted
+      ? "Video interrupted. Reconnecting…"
+      : hasPicture
+        ? null
+        : "Waiting for the first picture…";
+
+  return (
+    <figure className={cn("flex min-w-0 flex-col overflow-hidden rounded-md border border-line bg-panel", fill && "h-full")}>
+      <div className={cn("relative grid min-h-0 place-items-center overflow-hidden bg-black", fill ? "flex-1" : "aspect-video")}>
+        <canvas
+          ref={canvas}
+          role="img"
+          aria-label={`Live video from ${camera.name}`}
+          className={cn("absolute inset-0 size-full object-contain", (!hasPicture || problem) && "opacity-25")}
+        />
+        {problem && <p className="relative max-w-[36ch] px-4 text-center text-[13px]">{problem}</p>}
+        <span ref={clock} className={cn("absolute right-2 top-2 rounded-sm bg-black/70 px-1.5 font-mono text-[13px]", (!hasPicture || problem) && "hidden")} />
+      </div>
+      <figcaption className="flex h-9 items-center justify-between gap-3 px-3 text-[13px]">
+        <span className="truncate font-medium text-sm">{camera.name}</span>
+        <span className="flex shrink-0 items-center gap-3">
+          {online && live.processed_fps !== null && <span className="text-muted tabular-nums">{live.processed_fps.toFixed(0)} fps</span>}
+          <CameraState camera={camera} />
+        </span>
+      </figcaption>
+    </figure>
+  );
+}

@@ -17,7 +17,9 @@ export function formatDateTime(iso: string | null, timeZone: string): string {
 
 export function formatBytes(bytes: number): string {
   const gb = bytes / 1024 ** 3;
-  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
+  if (gb >= 1) return `${gb.toFixed(1)} GB`;
+  const mb = bytes / 1024 ** 2;
+  return mb >= 1 ? `${Math.round(mb)} MB` : `${Math.ceil(bytes / 1024)} KB`;
 }
 
 export function formatDuration(fromIso: string, toIso: string): string {
@@ -40,6 +42,15 @@ const ACTIONS: Record<string, string> = {
   "users.revoke_sessions": "Signed user out everywhere",
   "roles.update_permissions": "Changed role permissions",
   "settings.update": "Changed settings",
+  "cameras.create": "Added camera",
+  "cameras.update": "Edited camera",
+  "cameras.delete": "Removed camera",
+  "cameras.connect": "Started camera",
+  "cameras.disconnect": "Stopped camera",
+  "camera_groups.create": "Added camera group",
+  "camera_groups.update": "Renamed camera group",
+  "camera_groups.delete": "Removed camera group",
+  "videos.upload": "Uploaded video",
 };
 const FAILED: Record<string, string> = {
   "auth.login": "Sign-in failed",
@@ -57,7 +68,7 @@ export function describeDetails(details: Record<string, unknown>): string {
     .map(([key, value]) => {
       const name = key.replaceAll("_", " ");
       if (value && typeof value === "object" && "from" in value && "to" in value)
-        return `${name}: ${value.from} → ${value.to}`;
+        return `${name}: ${value.from ?? "none"} → ${value.to ?? "none"}`;
       return `${name}: ${Array.isArray(value) ? value.join(", ") : String(value).replaceAll("_", " ")}`;
     })
     .join("; ");

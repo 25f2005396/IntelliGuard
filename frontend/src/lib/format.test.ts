@@ -11,6 +11,7 @@ test("timestamps use the configured timezone", () => {
 test("sizes and durations", () => {
   expect(formatBytes(6 * 1024 ** 3)).toBe("6.0 GB");
   expect(formatBytes(90 * 1024 ** 2)).toBe("90 MB");
+  expect(formatBytes(300_000)).toBe("293 KB");
   expect(formatDuration("2026-01-01T00:00:00Z", "2026-01-01T03:07:00Z")).toBe("3h 7m");
   expect(formatDuration("2026-01-01T00:00:00Z", "2026-01-03T05:00:00Z")).toBe("2d 5h");
 });

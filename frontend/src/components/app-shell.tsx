@@ -1,7 +1,7 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, ChevronDown, KeyRound, LayoutDashboard, LogOut, Menu, ScrollText, Settings, UserRound, Users, X,
+  Activity, Cctv, ChevronDown, KeyRound, LayoutDashboard, LogOut, Menu, MonitorPlay, ScrollText, Settings, UserRound, Users, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -9,14 +9,24 @@ import { DropdownMenu } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Wordmark } from "@/components/wordmark";
+import { Status } from "@/components/ui/display";
+import { useLiveConnection } from "@/hooks/use-live-connection";
 import { useMe } from "@/hooks/use-me";
 import { signOut } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { useLive } from "@/store/live";
 import { useToasts } from "@/store/toasts";
 
 /** Only pages that work are listed. Later phases add their own entries. */
 const NAV = [
-  { group: "Monitor", items: [{ href: "/", label: "Command Center", icon: LayoutDashboard, needs: null }] },
+  {
+    group: "Monitor",
+    items: [
+      { href: "/", label: "Command Center", icon: LayoutDashboard, needs: null },
+      { href: "/live", label: "Live Surveillance", icon: MonitorPlay, needs: "cameras.view" },
+      { href: "/cameras", label: "Cameras", icon: Cctv, needs: "cameras.view" },
+    ],
+  },
   {
     group: "Administration",
     items: [
@@ -51,7 +61,7 @@ function Navigation({ onNavigate }: { onNavigate: () => void }) {
                   <Link
                     href={href}
                     onClick={onNavigate}
-                    aria-current={pathname === href ? "page" : undefined}
+                    aria-current={pathname === href || (href !== "/" && pathname.startsWith(`${href}/`)) ? "page" : undefined}
                     className="flex h-8 items-center gap-2.5 rounded-md px-2 text-muted hover:bg-raised hover:text-ink aria-[current=page]:bg-raised aria-[current=page]:font-medium aria-[current=page]:text-ink"
                   >
                     <Icon aria-hidden className="size-4" />
@@ -123,7 +133,10 @@ function UserMenu() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { workspace } = useMe();
+  const { workspace, can } = useMe();
+  const canView = can("cameras.view");
+  useLiveConnection(canView);
+  const interrupted = useLive((s) => s.state === "interrupted");
   const [open, setOpen] = useState(false);
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
@@ -152,6 +165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Menu />
           </Button>
           <span className="mr-auto truncate font-medium">{workspace.organization_name}</span>
+          {canView && interrupted && <Status tone="high">Live updates interrupted</Status>}
           <Clock timeZone={workspace.timezone} />
           <UserMenu />
         </header>

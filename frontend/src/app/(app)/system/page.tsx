@@ -33,6 +33,12 @@ export default function SystemPage() {
                     ["Database response", `${s.database_latency_ms.toFixed(2)} ms`],
                     ["Memory used by the API", formatBytes(s.process_memory_bytes)],
                     ["Graphics", s.gpus.map((g) => g.name).join(", ") || "No NVIDIA GPU detected"],
+                    ["Vision process", { idle: "Idle, no cameras running", running: "Running", restarting: "Restarting" }[s.vision.state]],
+                    ["Vision process restarts", s.vision.restarts],
+                    ["Memory used by vision", s.vision.memory_bytes === null ? "None" : formatBytes(s.vision.memory_bytes)],
+                    ["Cameras running", s.vision.active_cameras],
+                    ["Live video viewers", s.vision.video_viewers],
+                    ["Live connections", s.vision.live_connections],
                     ["Active accounts", s.active_users],
                     ["Open sessions", s.active_sessions],
                   ]}

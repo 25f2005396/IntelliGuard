@@ -25,6 +25,7 @@ export default function AuditPage() {
           <Select aria-label="Filter by area" value={filters.action} onChange={(e) => change({ action: e.target.value })} className="w-44">
             <option value="">All areas</option>
             <option value="auth.">Sign-in and passwords</option>
+            <option value="camera">Cameras</option>
             <option value="users.">Users</option>
             <option value="roles.">Roles</option>
             <option value="settings.">Settings</option>
