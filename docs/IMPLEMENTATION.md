@@ -1,0 +1,83 @@
+# Implementation checklist
+
+`[x]` built and covered by a passing test. `[~]` partly built. `[ ]` not started.
+
+## Phase 1: foundation
+
+- [x] Repository structure, conventions, setup and check scripts
+- [x] FastAPI backend: configuration, structured errors, JSON logs, health checks
+- [x] Database, migrations, and a test that models and migrations agree (SQLite)
+- [~] PostgreSQL: SQL generation is tested, but nothing has run on a PostgreSQL server
+- [x] Sign-in, rotating refresh tokens, sign-out, session list and revocation, lockout, rate limit
+- [x] One-time password links for new accounts and resets
+- [ ] Password reset by email (needs an email service; planned with notifications in Phase 4)
+- [x] Four roles, editable permissions, protection against privilege escalation
+- [x] User management and deactivation
+- [x] Audit log with filters
+- [x] Settings: organization name and timezone
+- [x] Application shell, design system, and loading, error and empty states
+- [x] Server monitoring: CPU, memory, GPU, storage, database
+
+## Phase 2: camera infrastructure
+
+- [ ] Camera and group management, with encrypted source credentials
+- [ ] Webcam, uploaded video and RTSP capture
+- [ ] Separate vision process, supervised and restarted by the API
+- [ ] Reconnection, health history, connection test
+- [ ] Live video over HTTP, metadata over WebSocket
+- [ ] Live Surveillance, Camera Management and Camera Details pages
+
+## Phase 3: core computer vision
+
+- [ ] YOLO detection service on CUDA, with CPU fallback and a decision on licensing
+- [ ] ByteTrack per camera, track history and expiry
+- [ ] Overlays, model registry, measured FPS and latency
+
+## Phase 4: security detection
+
+- [ ] Zones, boundaries, dwell and schedules, with editors
+- [ ] Events, evidence with a pre-event buffer, alerts, incidents
+- [ ] Email and browser notifications
+
+## Phase 5: advanced vision
+
+- [ ] Pose, action recognition, object association, cross-camera candidates, optional face recognition
+
+## Phase 6: intelligence engine
+
+- [ ] Correlation, priority, explanations, anomaly baselines, incident graph
+
+## Phase 7: language features
+
+- [ ] Structured natural-language search, evidence-grounded investigator
+
+## Phase 8: digital twin
+
+- [ ] Floor plans, camera placement, heatmaps
+
+## Phase 9: research lab
+
+- [ ] Datasets, benchmarks, experiments, operator feedback
+
+## Phase 10: enterprise operations
+
+- [ ] Analytics dashboard, reports, full observability
+
+## Phase 11: production readiness
+
+- [ ] Docker, PostgreSQL, Redis and MinIO profile, security and load testing, final demonstration
+
+## Modules and phases
+
+| Phase | Modules |
+|---|---|
+| 1 | 1 access control; first parts of 30 command center, 31 pages, 32 design |
+| 2 | 2 cameras, 3 live surveillance |
+| 3 | 4 detection, 5 tracking |
+| 4 | 6 zones, 7 loitering, 8 boundaries, 9 schedules, 21 explanations, 24 evidence, 25 incidents, 26 alerts |
+| 5 | 10 pose, 11 actions, 12 objects, 13 cross-camera, 14 faces |
+| 6 | 15 event intelligence, 16 anomalies, 17 correlation, 18 priority |
+| 7 | 19 search, 20 investigator |
+| 8 | 22 digital twin, 23 heatmaps |
+| 9 | 27 benchmarks, 28 feedback, 29 datasets |
+| 10 | 30 command center (complete) |
