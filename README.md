@@ -2,8 +2,8 @@
 
 Adaptive AI surveillance and security intelligence platform, built in tested phases.
 
-**Current state: Phase 1, the foundation.** Sign-in, roles, user management, settings, audit log and
-server monitoring work. There is no camera support, video or AI yet.
+**Current state: Phases 1 and 2.** Sign-in, roles, user management, audit log, cameras (webcam, RTSP and
+video files) and live monitoring work. There is no detection or other AI yet.
 See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for exactly what works.
 
 ## Install
@@ -35,6 +35,8 @@ a throwaway database. The browser tests use Microsoft Edge and ports 3100 and 81
 | Task | How |
 |---|---|
 | Add a user | Users, Add user. Pass on the one-time link so they can set their own password |
+| Watch a camera | Cameras, Add camera, Test connection, then Start. Video appears under Live Surveillance |
+| Update after pulling changes | Run `scripts\setup.ps1` again |
 | Reset a password | Users, the row menu, Create password link |
 | Locked out of every admin account | Run `scripts\create-admin.ps1` on the server |
 | Change the database schema | Edit the models, then in `backend`: `.venv\Scripts\alembic revision --autogenerate -m "..."` |

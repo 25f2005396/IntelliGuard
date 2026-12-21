@@ -7,7 +7,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 - Errors return `{"error": {"code", "message", "details", "request_id"}}`.
 - `401` not signed in, `403` missing permission, `409` conflict, `422` invalid input, `429` rate limited.
 
-## Implemented (Phase 1)
+## Implemented (Phases 1 and 2)
 
 | Method and path | Requires |
 |---|---|
@@ -24,14 +24,20 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `GET /settings`, `GET /settings/timezones`, `PATCH /settings` | `settings.read`, `settings.manage` |
 | `GET /audit-logs` | `audit.read` |
 | `GET /system/status` | `system.read` |
+| `GET /cameras`, `/cameras/{id}`, `/cameras/{id}/history`, `/camera-groups` | `cameras.view` |
+| `POST /cameras/{id}/connect`, `/cameras/{id}/disconnect` | `cameras.control` |
+| `POST /cameras`, `PUT` and `DELETE /cameras/{id}`, `POST /cameras/test` | `cameras.manage` |
+| `POST /camera-groups`, `PUT` and `DELETE /camera-groups/{id}` | `cameras.manage` |
+| `POST /videos/uploads`, `PUT /videos/uploads/{id}?offset=`, `POST /videos` | `cameras.manage` |
+| `GET /surveillance/status`, `GET /surveillance/stream` | `cameras.view` |
+| `POST /surveillance/start`, `/surveillance/stop` | `cameras.control` |
 | `GET /health/live`, `/health/ready` (no base path) | Public |
 
 ## Planned
 
 | Phase | Endpoints |
 |---|---|
-| 2 | `/cameras` CRUD, `/cameras/{id}/connect`, `/disconnect`, `/test`, `/stream`, `/camera-groups` |
-| 3 | `/surveillance/status`, `/start`, `/stop`, `/models` |
+| 3 | `/models` |
 | 4 | `/zones`, `/boundaries`, `/rules`, `/events`, `/incidents`, `/alerts`, `/evidence`, `/evidence/{id}/download` |
 | 5 | `/identities` |
 | 6 | `/intelligence/correlations`, `/analytics/anomalies` |
@@ -40,8 +46,21 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | 9 | `/datasets`, `/experiments`, `/feedback` |
 | 10 | `/analytics/overview`, `/analytics/events`, `/analytics/cameras`, `/reports` |
 
-## WebSocket (planned, Phase 2)
+## Live video
 
-One connection at `/api/v1/ws`, authenticated by a short-lived single-use ticket rather than a token in
-the URL. Clients subscribe to `camera.status`, `tracking`, `events`, `incidents`, `alerts` and `system`,
-subject to permissions. Messages are `{"channel", "type", "at", "data"}` and never contain frames.
+`GET /surveillance/stream?cameras=<id>,<id>&variant=preview|full` never ends. Its body is a sequence of
+messages: header length and payload length (4 bytes each, big endian), a JSON header, then a JPEG.
+
+```json
+{"camera_id": "...", "variant": "preview", "sequence": 42, "captured_at": 1798000000.25, "width": 640, "height": 360}
+```
+
+`{"type": "ping"}` with no image keeps the connection alive. `preview` is at most 640 pixels wide.
+
+## WebSocket
+
+Connect to `/api/v1/ws` and send `{"token": "<access token>"}` within 5 seconds. Close code `4401` means
+not signed in or no longer allowed; `1013` means the client was too slow and should reconnect.
+
+Messages are `{"channel", "type", "at", "data"}`. Channel `camera.status` sends one `snapshot` and then
+`update` messages. Tracking, events, incidents, alerts and system channels are planned.

@@ -1,6 +1,6 @@
 # IntelliGuard X: architecture
 
-Status: Phase 1 is built. Sections marked **(planned)** are design, not code.
+Status: Phases 1 and 2 are built. Sections marked **(planned)** are design, not code.
 Progress is tracked in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
 ## 1. Target machine
@@ -33,17 +33,16 @@ Inspected 2026-12-22.
 ## 3. Runtime topology
 
 ```
-Browser ──HTTP──> Next.js :3000 ──/api proxy──> FastAPI :8000 ──> SQLite | PostgreSQL
-   │                                               │
-   └── WebSocket: metadata, alerts (planned) ──────┤
-   └── MJPEG over HTTP: video (planned) ───────────┤
-                                                   │ event bus (planned)
-                                        Vision process (planned)
-                                          capture thread per camera
-                                          one shared detector on the GPU
-                                          tracker and rule state per camera
-                                                   │
-                                        Evidence store: filesystem | MinIO
+Browser ──> Next.js :3000 ──/api proxy──> FastAPI :8000 ──> SQLite | PostgreSQL
+   HTTP: pages and API calls                  │  supervisor, live hubs, health history
+   HTTP stream: video of all visible cameras  │
+   WebSocket: status messages                 │ stdin: commands   stdout: status and frames
+                                              v
+                                       Vision process (no database, no secrets)
+                                         one capture thread per camera
+                                         one shared detector on the GPU (planned)
+
+Uploaded videos and evidence (planned): filesystem | MinIO (planned)
 ```
 
 The browser sees a single origin, so the refresh cookie is first-party and CORS stays off.
@@ -54,7 +53,7 @@ The browser sees a single origin, so the refresh cookie is first-party and CORS 
 |---|---|---|
 | Database | SQLite in WAL mode | PostgreSQL, with pgvector if semantic search earns it |
 | Evidence (planned) | Filesystem | MinIO |
-| Event bus (planned) | Loopback socket | Redis pub/sub |
+| Event bus | Pipes to the vision process | Redis pub/sub (planned) |
 | Background jobs (planned) | In the vision process | Dramatiq on Redis |
 
 ## 4. Backend
@@ -69,11 +68,11 @@ backend/app/
   schemas/      request and response contracts
   services/     business logic: no HTTP, no FastAPI imports
   api/          dependencies and thin routes
-  vision/       (Phase 3) pure CV components, no database
-  workers/      (Phase 2+) long-running processes
+  vision/       capture code and the message protocol, no database
+  workers/      the vision process
 ```
 
-Dependencies point one way: `api -> services -> models`. `vision` will import none of them.
+Dependencies point one way: `api -> services -> models`. `vision` imports none of them.
 
 Endpoints are synchronous `def` functions that FastAPI runs in its thread pool, so a slow query cannot
 block the event loop. Inference never runs in the API process.
@@ -95,7 +94,28 @@ block the event loop. Inference never runs in the API process.
 - Nobody can grant a role, or act on a user whose role holds permissions, beyond their own. The last
   active Super Administrator cannot be demoted or deactivated.
 
-## 6. Vision pipeline (planned)
+## 6. Cameras and live video
+
+- **Vision process.** A plain subprocess that speaks length-prefixed messages over stdin and stdout.
+  When the API dies its stdin closes and it exits, so no camera is left open. The API restarts it with
+  growing delays after a crash or 15 s without a heartbeat, then resends the camera list. It starts with
+  the first camera, not with the API.
+- **Freshness.** Each stage keeps only the newest frame: capture, the pipe, the API hub and the browser.
+  Slow parts skip frames, so delay does not build up. Frames are encoded only for sizes being watched.
+- **One stream for all tiles.** Browsers allow about six connections per site, so one connection per
+  camera would block a larger wall. `GET /surveillance/stream` carries every visible camera. Frames
+  carry their capture time, which Phase 3 needs to line up boxes with pictures.
+- **Access.** Video uses the normal `Authorization` header; the WebSocket receives the token as its first
+  message. Neither puts it in a URL. Open connections are checked again every 10 s.
+- **Credentials.** Encrypted with Fernet using a key derived from `IG_CREDENTIAL_KEY`, or `IG_SECRET_KEY`
+  if unset. Clients see only scheme, host and port. Changing an address requires entering the password
+  again; otherwise someone could send the saved password to a server of their own.
+- **Errors.** Only codes leave the capture code, because FFmpeg messages can contain passwords.
+- **Uploads.** Sent in 4 MB pieces, since the Next.js proxy silently cuts bodies at 10 MB. Files are
+  accepted by content, not name: FFmpeg would also follow playlists that point at other files.
+- **History.** One row for each status change and one a minute, kept for 7 days.
+
+## 7. Vision pipeline (planned)
 
 ```
 capture thread -> latest-frame slot -> scheduler -> detector (shared, batched)
@@ -106,16 +126,14 @@ capture thread -> latest-frame slot -> scheduler -> detector (shared, batched)
      -> correlation -> priority -> incident -> evidence -> persist -> notify
 ```
 
-- **Backpressure:** the slot holds one frame and new frames replace old ones. A slow GPU lowers analysis
-  FPS; it never builds a queue or adds latency. Dropped frames are counted and reported.
+- **Backpressure:** as for live video. A slow GPU lowers analysis FPS and never builds a queue.
 - **Time:** every frame carries a capture timestamp. Dwell and correlation use it, never frame counts.
 - **Ground point:** bottom centre of the box. Zone changes need confirmation over a short interval so
   that box jitter on an edge does not generate events.
-- **Video and metadata stay separate:** MJPEG over HTTP first, boxes over WebSocket with frame timestamps.
+- **Video and metadata stay separate:** boxes go over the WebSocket with frame timestamps.
 - **Evidence:** a bounded ring buffer of *encoded* JPEG frames provides the pre-event clip.
-- **Recovery:** the API supervises the vision process through heartbeats and restarts it with backoff.
 
-## 7. Correlation and priority (planned)
+## 8. Correlation and priority (planned)
 
 - Events join an incident when they share a camera and track, or fall in a configured zone and time
   window. The rule that joined them is stored on the relationship, so every grouping can be explained.
@@ -123,14 +141,14 @@ capture thread -> latest-frame slot -> scheduler -> detector (shared, batched)
   confidence is shown next to it and is never an input to severity.
 - Cross-camera matches are stored as scored candidates, never as merged identities.
 
-## 8. Language features (planned)
+## 9. Language features (planned)
 
 Text becomes a validated Pydantic filter object, which runs through the same repository functions and
 permission checks as the normal API. A model never writes SQL. A deterministic parser is the baseline,
 so search works offline; an LLM provider is optional. Investigator output must cite record IDs, and
 uncited claims are rejected.
 
-## 9. Decisions
+## 10. Decisions
 
 | # | Decision | Why | Trade-off |
 |---|---|---|---|
@@ -142,8 +160,10 @@ uncited claims are rejected.
 | 6 | Ignore `X-Forwarded-For` by default | Next.js forwards a client's own header unchanged, which allowed forged audit addresses | Until a reverse proxy is added, every user appears as `127.0.0.1` and shares one sign-in limit |
 | 7 | No Docker files yet | They could not be run here, so could not be verified | Due in Phase 11 |
 | 8 | Sidebar lists only working pages | A dead link is a false claim | The app looks smaller than the plan |
+| 9 | JPEG frames instead of WebRTC or HLS | Low delay, exact frame times for overlays, no media server | More bandwidth than H.264; revisit for remote sites |
+| 10 | Pipes between API and vision process | No open port and no orphan process | Both run on one machine until Redis is added |
 
-## 10. Risks
+## 11. Risks
 
 | Risk | Impact | Response |
 |---|---|---|
@@ -156,7 +176,7 @@ uncited claims are rejected.
 | Surveillance law and consent | Legal exposure | Retention limits, audit trail, no demographic or emotion inference |
 | SQLite allows one writer | Contention from many cameras | Batch observation writes; PostgreSQL for larger sites |
 
-## 11. Conventions
+## 12. Conventions
 
 - Python: Ruff for lint and format, type hints, 100 columns. TypeScript: strict mode, ESLint.
 - Every schema change is an Alembic migration that also downgrades. A test fails if models and

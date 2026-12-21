@@ -3,7 +3,7 @@
 Keys are UUIDs. Timestamps are UTC. Tables are migrated in the phase that first uses them, so the
 schema never contains tables without code behind them.
 
-## Migrated (Phase 1)
+## Migrated (Phases 1 and 2)
 
 | Table | Key columns | Notes |
 |---|---|---|
@@ -15,14 +15,15 @@ schema never contains tables without code behind them.
 | `password_tokens` | `user_id`, `token_hash` unique, `expires_at`, `used_at` | Setup and reset links |
 | `system_settings` | `key` primary key, `value` JSON, `updated_by` | Only settings that have an effect |
 | `audit_logs` | `action`, `outcome`, `actor_id`, `actor_label`, `target_type`, `target_id`, `details` JSON, `request_id`, `ip_address` | No update or delete path; the label outlives the user |
+| `camera_groups` | `name` unique | Deleting a group keeps its cameras |
+| `videos` | `storage_key` unique, `original_name`, `size_bytes`, `width`, `height` | The file is in the storage folder |
+| `cameras` | `name` unique, `group_id`, `source_type`, `encrypted_source`, `source_label`, `webcam_index`, `video_id` unique, `max_width`, `target_fps`, `is_enabled`, `last_connected_at` | `is_enabled` is what the operator asked for; the live state is held in memory |
+| `camera_health` | `camera_id`, `observed_at`, `status`, `error`, `is_transition`, `captured_fps`, `processed_fps`, `latency_ms` | Kept for `IG_HEALTH_RETENTION_DAYS` |
 
 ## Planned
 
 | Phase | Table | Key relationships and columns |
 |---|---|---|
-| 2 | `camera_groups` | `name` |
-| 2 | `cameras` | `group_id`, `source_type`, `encrypted_source`, `location`, `target_fps`, `status` |
-| 2 | `camera_health` | `camera_id`, `status`, `fps`, `latency_ms`, `observed_at`; retention-limited |
 | 3 | `model_registry`, `model_versions` | `task`, `checksum`, `license`, `deployed_at` |
 | 3 | `tracking_sessions` | `camera_id`, `model_version_id`, `started_at`, `ended_at` |
 | 3 | `tracked_objects` | `session_id`, `track_number`, `class_name`, `first_seen_at`, `last_seen_at` |

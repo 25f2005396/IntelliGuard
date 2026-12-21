@@ -20,12 +20,19 @@
 
 ## Phase 2: camera infrastructure
 
-- [ ] Camera and group management, with encrypted source credentials
-- [ ] Webcam, uploaded video and RTSP capture
-- [ ] Separate vision process, supervised and restarted by the API
-- [ ] Reconnection, health history, connection test
-- [ ] Live video over HTTP, metadata over WebSocket
-- [ ] Live Surveillance, Camera Management and Camera Details pages
+- [x] Camera and group management, with encrypted source credentials
+- [x] Uploaded video capture, looping or once
+- [x] RTSP capture over TCP with a login, tested against a simulated camera
+- [~] RTSP with a physical camera: not tested, none was available
+- [x] Webcam capture: opened, measured and re-opened on this laptop's camera by hand; its pacing is
+      covered by an automated test with a simulated device
+- [x] HTTP motion JPEG capture, tested against a simulated camera
+- [x] Separate vision process, restarted after a crash or a freeze
+- [x] Reconnection, connection history, connection test with preview
+- [x] Resolution and frame rate per camera
+- [x] Live video over HTTP, status over WebSocket
+- [x] Live Surveillance, Cameras and Camera Details pages; camera summary in the Command Center
+- [ ] Monitoring schedules and detection rules per camera (Phase 4, with the rules they control)
 
 ## Phase 3: core computer vision
 
