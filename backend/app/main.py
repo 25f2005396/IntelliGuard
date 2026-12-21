@@ -4,6 +4,7 @@ Trust proxy headers only behind a reverse proxy that overwrites X-Forwarded-For;
 can forge the address used in the audit log and the rate limiter.
 """
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -16,16 +17,18 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from app import __version__
 from app.api.deps import Db
-from app.api.routes import auth, system, users
+from app.api.routes import auth, cameras, realtime, system, users
 from app.core.config import BACKEND_DIR, get_settings
 from app.core.errors import AppError
 from app.core.logging import RequestContextMiddleware, configure_logging, request_id_var
 from app.database.session import get_engine, new_session
-from app.services import system_service, user_service
+from app.services import camera_service, system_service, user_service, video_service
+from app.services.runtime import Runtime
 
 logger = logging.getLogger("intelliguard")
 
@@ -41,12 +44,16 @@ def ensure_schema_is_current() -> None:
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     ensure_schema_is_current()
     with new_session() as db:
         user_service.sync_permissions(db)
+        video_service.clean_up(db)
+        app.state.runtime = runtime = Runtime(asyncio.get_running_loop())
+        camera_service.resume_enabled(db, runtime.supervisor)
     logger.info("started", extra={"fields": {"version": __version__}})
     yield
+    await run_in_threadpool(runtime.close)
     get_engine().dispose()
 
 
@@ -110,7 +117,7 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
 
     v1 = APIRouter(prefix="/api/v1")
-    for module in (auth, users, system):
+    for module in (auth, users, cameras, realtime, system):
         v1.include_router(module.router)
     app.include_router(v1)
 

@@ -11,7 +11,29 @@ PUBLIC = {
     "/api/v1/auth/set-password",
 }
 # (method, path, roles besides super_admin that may call it)
+EVERYONE = {"security_admin", "security_operator", "viewer"}
+CONTROL = {"security_admin", "security_operator"}
 MATRIX = [
+    ("GET", "/cameras", EVERYONE),
+    ("POST", "/cameras", {"security_admin"}),
+    ("POST", "/cameras/test", {"security_admin"}),
+    ("POST", "/videos/uploads", {"security_admin"}),
+    ("PUT", f"/videos/uploads/{ANY}?offset=0", {"security_admin"}),
+    ("POST", "/videos", {"security_admin"}),
+    ("GET", f"/cameras/{ANY}", EVERYONE),
+    ("PUT", f"/cameras/{ANY}", {"security_admin"}),
+    ("DELETE", f"/cameras/{ANY}", {"security_admin"}),
+    ("POST", f"/cameras/{ANY}/connect", CONTROL),
+    ("POST", f"/cameras/{ANY}/disconnect", CONTROL),
+    ("GET", f"/cameras/{ANY}/history", EVERYONE),
+    ("GET", "/camera-groups", EVERYONE),
+    ("POST", "/camera-groups", {"security_admin"}),
+    ("PUT", f"/camera-groups/{ANY}", {"security_admin"}),
+    ("DELETE", f"/camera-groups/{ANY}", {"security_admin"}),
+    ("GET", "/surveillance/status", EVERYONE),
+    ("POST", "/surveillance/start", CONTROL),
+    ("POST", "/surveillance/stop", CONTROL),
+    ("GET", "/surveillance/stream", EVERYONE),
     ("GET", "/users", {"security_admin"}),
     ("GET", f"/users/{ANY}", {"security_admin"}),
     ("POST", "/users", set()),
@@ -42,13 +64,13 @@ def test_every_endpoint_requires_sign_in(client):
         if path in PUBLIC:
             continue
         url = path
-        for name in ("user_id", "role_id", "session_id"):
+        for name in ("user_id", "role_id", "session_id", "camera_id", "group_id", "upload_id"):
             url = url.replace(f"{{{name}}}", ANY)
         assert client.request(method, url).status_code == 401, (method, path)
 
 
 def test_matrix_covers_every_permissioned_endpoint(client):
-    listed = {(m, p.replace(ANY, "*")) for m, p, _ in MATRIX}
+    listed = {(m, p.partition("?")[0].replace(ANY, "*")) for m, p, _ in MATRIX}
     actual = set()
     for method, path in api_operations(client):
         short = path.removeprefix("/api/v1")
@@ -132,7 +154,7 @@ def test_last_super_admin_is_protected(app, admin, make_user):
 def test_no_escalation_through_delegated_permissions(admin, make_user):
     delegate = make_user("security_admin", "dana")
     make_user("viewer", "vera")
-    grants = ["users.read", "users.manage", "roles.manage", "system.read"]
+    grants = ["cameras.view", "users.read", "users.manage", "roles.manage", "system.read"]
     path = f"/roles/{role_id(admin, 'security_admin')}/permissions"
     assert admin("PUT", path, json={"permissions": grants}).status_code == 200
 
@@ -171,9 +193,12 @@ def test_routes_are_synchronous(client):
     """Database calls block, so an async endpoint would stall the event loop."""
     import inspect
 
-    from app.api.routes import auth, system, users
+    from app.api.routes import auth, cameras, system, users
 
-    for module in (auth, users, system):
+    for module in (auth, users, cameras, system):
         for route in module.router.routes:
             assert isinstance(route, APIRoute)
-            assert not inspect.iscoroutinefunction(route.endpoint), route.path
+            if (
+                route.path != "/videos/uploads/{upload_id}"
+            ):  # Awaits the upload and does its file work in threads.
+                assert not inspect.iscoroutinefunction(route.endpoint), route.path

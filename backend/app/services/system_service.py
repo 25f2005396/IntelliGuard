@@ -15,7 +15,8 @@ from app import __version__
 from app.core.config import get_settings
 from app.database.base import utcnow
 from app.models import User, UserSession
-from app.schemas.system import GpuOut, SystemStatusOut
+from app.schemas.system import GpuOut, SystemStatusOut, VisionOut
+from app.services.runtime import Runtime
 
 logger = logging.getLogger("intelliguard.system")
 _process = psutil.Process()
@@ -23,11 +24,15 @@ _started_at: datetime = utcnow()
 
 
 class CpuSampler:
-    """CPU use since the previous sample. Readings under a second apart would be noise."""
+    """CPU use since the previous sample. Readings under a second apart would be noise.
+
+    psutil.cpu_percent() is not used, because it keeps a separate baseline for each thread and
+    returns 0 on the first call from each of the API's worker threads.
+    """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        psutil.cpu_percent()  # The first call only sets the baseline.
+        self._times = psutil.cpu_times()
         self._taken_at = time.monotonic()
         self._value: float | None = None
 
@@ -37,8 +42,11 @@ class CpuSampler:
             if self._value is None and age < 1:
                 time.sleep(1 - age)
             if self._value is None or age >= 1:
-                self._value = psutil.cpu_percent()
-                self._taken_at = time.monotonic()
+                now = psutil.cpu_times()
+                total = sum(now) - sum(self._times)
+                idle = now.idle - self._times.idle
+                self._value = round(100 * (1 - idle / total), 1) if total > 0 else 0.0
+                self._times, self._taken_at = now, time.monotonic()
             return self._value
 
 
@@ -81,7 +89,29 @@ def read_gpus() -> list[GpuOut]:
         pynvml.nvmlShutdown()
 
 
-def get_status(db: Session) -> SystemStatusOut:
+def read_vision(runtime: Runtime) -> VisionOut:
+    supervisor = runtime.supervisor
+    try:
+        # On Windows the virtual environment starts Python through a small launcher process.
+        process = psutil.Process(supervisor.pid) if supervisor.pid else None
+        memory = (
+            sum(p.memory_info().rss for p in (process, *process.children(recursive=True)))
+            if process
+            else None
+        )
+    except psutil.Error:
+        memory = None
+    return VisionOut(
+        state=supervisor.state,
+        restarts=supervisor.restarts,
+        memory_bytes=memory,
+        active_cameras=supervisor.active_count,
+        video_viewers=runtime.frames.viewer_count,
+        live_connections=runtime.messages.client_count,
+    )
+
+
+def get_status(db: Session, runtime: Runtime) -> SystemStatusOut:
     settings = get_settings()
     now = utcnow()
     memory = psutil.virtual_memory()
@@ -102,6 +132,7 @@ def get_status(db: Session) -> SystemStatusOut:
         storage_used_bytes=disk.used,
         storage_total_bytes=disk.total,
         gpus=read_gpus(),
+        vision=read_vision(runtime),
         active_users=db.scalar(select(func.count(User.id)).where(User.is_active)) or 0,
         active_sessions=db.scalar(
             select(func.count(UserSession.id)).where(

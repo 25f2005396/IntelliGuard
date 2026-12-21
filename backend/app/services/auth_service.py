@@ -169,6 +169,15 @@ def authenticate(db: Session, access_token: str) -> UserSession:
     return session
 
 
+def session_has_permission(db: Session, session_id: uuid.UUID, permission: str) -> bool:
+    session = db.get(UserSession, session_id)
+    return (
+        session is not None
+        and is_usable(session, utcnow())
+        and permission in session.user.role.permission_keys
+    )
+
+
 def is_usable(session: UserSession, now: datetime) -> bool:
     return session.revoked_at is None and session.expires_at > now and session.user.is_active
 

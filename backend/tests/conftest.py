@@ -25,7 +25,7 @@ def clear_caches():
 
 def use_database(monkeypatch, path):
     monkeypatch.setenv("IG_DATABASE_URL", f"sqlite:///{path.as_posix()}")
-    monkeypatch.setenv("IG_STORAGE_DIR", str(path.parent))
+    monkeypatch.setenv("IG_STORAGE_DIR", str(path.parent / "storage"))
     clear_caches()
 
 

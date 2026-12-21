@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     storage_dir: Path = REPO_DIR / "storage"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
+    # Encrypts camera credentials. When unset, a key is derived from secret_key, and changing
+    # secret_key then means entering the camera credentials again.
+    credential_key: SecretStr | None = Field(None, min_length=32)
+
+    max_active_cameras: int = Field(16, ge=1)
+    max_video_mb: int = Field(2048, ge=1)
+    health_retention_days: int = Field(7, ge=1)
+
     access_token_minutes: int = Field(15, ge=1, le=60)
     refresh_token_days: int = Field(7, ge=1, le=90)
     refresh_grace_seconds: int = Field(10, ge=0, le=60)

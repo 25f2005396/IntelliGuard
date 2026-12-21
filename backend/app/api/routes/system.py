@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime
 
-from app.api.deps import Db, Paging, requires
+from app.api.deps import AppRuntime, Db, Paging, requires
 from app.core.permissions import Perm
 from app.schemas.common import Page
 from app.schemas.system import AuditOut, SettingsIn, SettingsOut, SystemStatusOut
@@ -52,5 +52,5 @@ def audit_logs(
 
 
 @router.get("/system/status", dependencies=[Depends(requires(Perm.SYSTEM_READ))])
-def system_status(db: Db) -> SystemStatusOut:
-    return system_service.get_status(db)
+def system_status(db: Db, runtime: AppRuntime) -> SystemStatusOut:
+    return system_service.get_status(db, runtime)

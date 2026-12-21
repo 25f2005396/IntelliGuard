@@ -46,6 +46,15 @@ class GpuOut(BaseModel):
     temperature_c: int
 
 
+class VisionOut(BaseModel):
+    state: Literal["idle", "running", "restarting"]
+    restarts: int
+    memory_bytes: int | None
+    active_cameras: int
+    video_viewers: int
+    live_connections: int
+
+
 class SystemStatusOut(BaseModel):
     version: str
     environment: str
@@ -61,5 +70,6 @@ class SystemStatusOut(BaseModel):
     storage_used_bytes: int
     storage_total_bytes: int
     gpus: list[GpuOut]
+    vision: VisionOut
     active_users: int
     active_sessions: int

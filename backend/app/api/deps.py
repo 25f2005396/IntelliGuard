@@ -14,11 +14,19 @@ from app.database.session import get_db
 from app.schemas.common import PageParams, page_params
 from app.services import auth_service
 from app.services.context import Actor, RequestInfo
+from app.services.runtime import Runtime
 
-_bearer = HTTPBearer(auto_error=False)
+bearer = HTTPBearer(auto_error=False)
 
 Db = Annotated[Session, Depends(get_db)]
 Paging = Annotated[PageParams, Depends(page_params)]
+
+
+def get_runtime(request: Request) -> Runtime:
+    return request.app.state.runtime
+
+
+AppRuntime = Annotated[Runtime, Depends(get_runtime)]
 
 
 def request_info(request: Request) -> RequestInfo:
@@ -35,7 +43,7 @@ Info = Annotated[RequestInfo, Depends(request_info)]
 def current_actor(
     db: Db,
     info: Info,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> Actor:
     if credentials is None:
         raise Unauthorized("Sign in to continue.")

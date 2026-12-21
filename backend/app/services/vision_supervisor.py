@@ -1,0 +1,271 @@
+"""Runs the vision process, restarts it when it fails and routes its messages.
+
+The process starts with the first camera or connection test, not with the API.
+"""
+
+import contextlib
+import logging
+import os
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from collections.abc import Callable, Iterable
+from concurrent.futures import Future
+from typing import Any
+
+from app.core.config import BACKEND_DIR
+from app.schemas.camera import CameraStatus
+from app.vision import protocol
+
+logger = logging.getLogger("intelliguard.supervisor")
+
+HEARTBEAT_TIMEOUT = 15.0
+STABLE_AFTER = 60.0
+MAX_BACKOFF = 30.0
+
+StatusCallback = Callable[[CameraStatus, bool], None]
+FrameCallback = Callable[[dict[str, Any], bytes], None]
+
+
+class VisionSupervisor:
+    def __init__(
+        self,
+        on_status: StatusCallback,
+        on_frame: FrameCallback,
+        command: list[str] | None = None,
+        first_backoff: float = 1.0,
+    ) -> None:
+        self._on_status = on_status
+        self._on_frame = on_frame
+        self._command = command or [sys.executable, "-m", "app.workers.vision_process"]
+        self._first_backoff = first_backoff
+        # Reentrant, because status callbacks are made while it is held to keep them in order.
+        self._lock = threading.RLock()
+        self._process: subprocess.Popen[bytes] | None = None
+        self._configs: dict[str, dict[str, Any]] = {}
+        self._statuses: dict[str, CameraStatus] = {}
+        self._variants: dict[str, frozenset[str]] = {}
+        self._probes: dict[str, Future[protocol.Message]] = {}
+        self._run_id = 0
+        self._started_at = self._last_message = 0.0
+        self._restart_at: float | None = None
+        self._failures = 0
+        self._closing = threading.Event()
+        self.restarts = 0
+
+    # Commands
+
+    def start_camera(
+        self, camera_id: str, source: dict[str, Any], *, max_width: int, target_fps: int
+    ) -> None:
+        with self._lock:
+            self._run_id += 1
+            self._configs[camera_id] = {
+                "camera_id": camera_id,
+                "run_id": self._run_id,
+                "source": source,
+                "max_width": max_width,
+                "target_fps": target_fps,
+            }
+            self._set_status(CameraStatus(camera_id=camera_id, status="connecting"))
+            if self._process:
+                self._send_start(camera_id)
+            elif self._restart_at is None:
+                self._spawn()
+
+    def stop_camera(self, camera_id: str) -> None:
+        with self._lock:
+            if self._configs.pop(camera_id, None) is None:
+                return
+            self._send({"op": "stop", "camera_id": camera_id})
+            self._set_status(CameraStatus(camera_id=camera_id))
+            self._statuses.pop(camera_id, None)
+
+    def set_failed(self, camera_id: str, error: str) -> None:
+        """Show a problem that prevented the camera from starting at all."""
+        with self._lock:
+            self._set_status(CameraStatus(camera_id=camera_id, status="stopped", error=error))
+
+    def watch(self, camera_id: str, variants: Iterable[str]) -> None:
+        """Frames are encoded only for the sizes someone is viewing."""
+        with self._lock:
+            self._variants[camera_id] = frozenset(variants)
+            if not self._variants[camera_id]:
+                del self._variants[camera_id]
+            wanted = sorted(self._variants.get(camera_id, ()))
+            self._send({"op": "watch", "camera_id": camera_id, "variants": wanted})
+
+    def probe(self, source: dict[str, Any], timeout: float = 25.0) -> protocol.Message:
+        """Open a source once and return its details and a preview image."""
+        request_id = uuid.uuid4().hex
+        future: Future[protocol.Message] = Future()
+        with self._lock:
+            if not self._process and self._restart_at is None:
+                self._spawn()
+            if not self._process:
+                return {"ok": False, "error": "vision_unavailable"}, b""
+            self._probes[request_id] = future
+            self._send({"op": "probe", "request_id": request_id, "source": source})
+        try:
+            return future.result(timeout)
+        except TimeoutError:
+            return {"ok": False, "error": "timed_out"}, b""
+        finally:
+            with self._lock:
+                self._probes.pop(request_id, None)
+
+    # State
+
+    def status_of(self, camera_id: str) -> CameraStatus:
+        with self._lock:
+            return self._statuses.get(camera_id) or CameraStatus(camera_id=camera_id)
+
+    def statuses(self) -> list[CameraStatus]:
+        with self._lock:
+            return list(self._statuses.values())
+
+    @property
+    def active_count(self) -> int:
+        with self._lock:
+            return len(self._configs)
+
+    @property
+    def state(self) -> str:
+        with self._lock:
+            if self._process:
+                return "running"
+            return "restarting" if self._restart_at is not None else "idle"
+
+    @property
+    def pid(self) -> int | None:
+        with self._lock:
+            return self._process.pid if self._process else None
+
+    def close(self) -> None:
+        self._closing.set()
+        with self._lock:
+            process, self._process = self._process, None
+        if process is None:
+            return
+        with contextlib.suppress(OSError):
+            process.stdin.close()  # Tells the process to release its cameras and end.
+        try:
+            process.wait(8)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+    # Internals
+
+    def _spawn(self) -> None:
+        """The caller holds the lock."""
+        # The process needs none of the application's secrets, so it is not given them.
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("IG_")}
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+        process = subprocess.Popen(  # noqa: S603
+            self._command,
+            cwd=BACKEND_DIR,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            creationflags=flags,
+        )
+        self._process = process
+        self._restart_at = None
+        self._started_at = self._last_message = time.monotonic()
+        threading.Thread(target=self._read, args=(process,), daemon=True).start()
+        threading.Thread(target=self._watch_over, args=(process,), daemon=True).start()
+        for camera_id in self._configs:
+            self._send_start(camera_id)
+
+    def _send_start(self, camera_id: str) -> None:
+        self._send(
+            {
+                "op": "start",
+                "config": self._configs[camera_id],
+                "variants": sorted(self._variants.get(camera_id, ())),
+            }
+        )
+
+    def _send(self, command: dict[str, Any]) -> None:
+        with self._lock:
+            if not self._process:
+                return
+            try:
+                self._process.stdin.write(protocol.encode(command))
+                self._process.stdin.flush()
+            except OSError:
+                pass  # The reader notices that the process ended and restarts it.
+
+    def _read(self, process: subprocess.Popen[bytes]) -> None:
+        try:
+            while (message := protocol.read(process.stdout)) is not None:
+                self._last_message = time.monotonic()
+                self._receive(*message)
+        except Exception:
+            logger.exception("reading from the vision process failed")
+        process.kill()
+        process.wait()
+        self._handle_exit(process)
+
+    def _receive(self, header: dict[str, Any], payload: bytes) -> None:
+        kind = header.pop("type")
+        if kind == "probe":
+            with self._lock:
+                future = self._probes.pop(header["request_id"], None)
+            if future:
+                future.set_result((header, payload))
+        elif kind in ("frame", "status"):
+            with self._lock:
+                config = self._configs.get(header["camera_id"])
+                if config is None or config["run_id"] != header.pop("run_id"):
+                    return  # From before the camera was stopped or changed.
+                if kind == "status":
+                    self._set_status(CameraStatus(**header))
+                    return
+            self._on_frame(header, payload)
+
+    def _set_status(self, status: CameraStatus) -> None:
+        previous = self._statuses.get(status.camera_id)
+        changed = previous is None or (previous.status, previous.error) != (
+            status.status,
+            status.error,
+        )
+        self._statuses[status.camera_id] = status
+        self._on_status(status, changed)
+
+    def _handle_exit(self, process: subprocess.Popen[bytes]) -> None:
+        with self._lock:
+            for future in self._probes.values():
+                future.set_result(({"ok": False, "error": "vision_unavailable"}, b""))
+            self._probes.clear()
+            if self._closing.is_set() or self._process is not process:
+                return
+            self._process = None
+            if time.monotonic() - self._started_at > STABLE_AFTER:
+                self._failures = 0
+            delay = min(self._first_backoff * 2**self._failures, MAX_BACKOFF)
+            self._failures += 1
+            self.restarts += 1
+            self._restart_at = time.monotonic() + delay
+            logger.error("vision process ended with code %s", process.returncode)
+            for camera_id in self._configs:
+                self._set_status(
+                    CameraStatus(
+                        camera_id=camera_id, status="reconnecting", error="vision_unavailable"
+                    )
+                )
+        if not self._closing.wait(delay):
+            with self._lock:
+                if self._process is None and not self._closing.is_set():
+                    self._spawn()
+
+    def _watch_over(self, process: subprocess.Popen[bytes]) -> None:
+        """End a process that is running but no longer responding."""
+        while process.poll() is None and not self._closing.wait(1):
+            if time.monotonic() - self._last_message > HEARTBEAT_TIMEOUT:
+                logger.error("vision process stopped responding")
+                process.kill()
+                return

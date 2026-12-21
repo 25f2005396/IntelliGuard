@@ -36,14 +36,20 @@ def test_status_reports_real_measurements(admin):
     assert (status["active_users"], status["active_sessions"]) == (1, 1)
 
 
-def test_rapid_cpu_readings_share_one_sample(monkeypatch):
+def test_cpu_readings_are_shared_between_threads(monkeypatch):
+    """Regression: psutil keeps a baseline per thread, so new worker threads reported 0%."""
+    from collections import namedtuple
+    from concurrent.futures import ThreadPoolExecutor
+
     from app.services import system_service
 
-    values = iter([0.0, 40.0, 0.0])
-    monkeypatch.setattr(system_service.psutil, "cpu_percent", lambda: next(values))
+    Times = namedtuple("Times", "user idle")
+    readings = iter([Times(100, 100), Times(140, 160)])
+    monkeypatch.setattr(system_service.psutil, "cpu_times", lambda: next(readings))
     sampler = system_service.CpuSampler()
     sampler._taken_at -= 2
-    assert [sampler.read(), sampler.read()] == [40.0, 40.0]
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(lambda _: sampler.read(), range(4))) == [40.0] * 4
 
 
 def test_status_without_a_gpu(admin, monkeypatch):
