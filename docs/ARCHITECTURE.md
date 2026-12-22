@@ -1,6 +1,6 @@
 # IntelliGuard X: architecture
 
-Status: Phases 1 to 3 are built. Sections marked **(planned)** are design, not code.
+Status: Phases 1 to 4 are built. Sections marked **(planned)** are design, not code.
 Progress is tracked in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
 ## 1. Target machine
@@ -41,8 +41,9 @@ Browser ──> Next.js :3000 ──/api proxy──> FastAPI :8000 ──> SQLi
                                        Vision process (no database, no secrets)
                                          one capture thread per camera
                                          one shared detector on the GPU
+                                         last seconds of pictures, cut into evidence
 
-Uploaded videos and evidence (planned): filesystem | MinIO (planned)
+Uploaded videos and evidence: filesystem | MinIO (planned)
 ```
 
 The browser sees a single origin, so the refresh cookie is first-party and CORS stays off.
@@ -52,7 +53,7 @@ The browser sees a single origin, so the refresh cookie is first-party and CORS 
 | | Local (default) | Production-oriented |
 |---|---|---|
 | Database | SQLite in WAL mode | PostgreSQL, with pgvector if semantic search earns it |
-| Evidence (planned) | Filesystem | MinIO |
+| Evidence | Filesystem | MinIO (planned) |
 | Event bus | Pipes to the vision process | Redis pub/sub (planned) |
 | Background jobs (planned) | In the vision process | Dramatiq on Redis |
 
@@ -68,11 +69,12 @@ backend/app/
   schemas/      request and response contracts
   services/     business logic: no HTTP, no FastAPI imports
   api/          dependencies and thin routes
+  rules/        zones, boundaries, stays and schedules: pure functions, no database
   vision/       capture code and the message protocol, no database
   workers/      the vision process
 ```
 
-Dependencies point one way: `api -> services -> models`. `vision` imports none of them.
+Dependencies point one way: `api -> services -> models`. `vision` and `rules` import none of them.
 
 Endpoints are synchronous `def` functions that FastAPI runs in its thread pool, so a slow query cannot
 block the event loop. Inference never runs in the API process.
@@ -120,9 +122,10 @@ block the event loop. Inference never runs in the API process.
 ```
 capture thread -> newest picture -> detector (shared, batched) -> tracker (per camera)
      -> tracks -> WebSocket and history
-         -> zones, boundaries, dwell, schedule -> detection events   (planned)
+         -> zones, boundaries, stays, schedules -> events -> incident -> alert
+                                                          -> snapshot and clip
          -> pose -> action windows             -> detection events   (planned)
-     -> correlation -> priority -> incident -> evidence -> notify     (planned)
+     -> correlation and configurable priority                         (planned)
 ```
 
 - **Detector.** `vision/detector.py` is the only file that uses Ultralytics. One thread serves all cameras
@@ -143,9 +146,6 @@ capture thread -> newest picture -> detector (shared, batched) -> tracker (per c
 - **Boxes and pictures.** Boxes travel over the WebSocket with the capture time of their picture. The
   browser hides boxes more than a second older than the picture.
 - **History.** One row per track with a thinned path, kept `IG_TRACK_RETENTION_DAYS` (7 days).
-- **Time (for Phase 4):** use capture timestamps, never frame counts. The ground point is the bottom centre
-  of the box. Zone changes need confirmation over a short interval, or box jitter would create events.
-- **Evidence (planned):** a bounded buffer of encoded frames provides the clip before an event.
 
 ### Measured on this laptop
 
@@ -165,22 +165,74 @@ Starting GPU work takes about 40 ms per batch whatever its size, so the smallest
 
 Accuracy on surveillance footage has **not** been measured. Phase 9 adds that with labelled data.
 
-## 8. Correlation and priority (planned)
+## 8. Rules, events and incidents
 
-- Events join an incident when they share a camera and track, or fall in a configured zone and time
-  window. The rule that joined them is stored on the relationship, so every grouping can be explained.
+- **Where rules run.** In the API, on every track message, as pure code (`app/rules`). A changed zone
+  applies at once and no camera restarts. The vision process knows nothing about rules.
+- **Position.** The bottom centre of the box, taken as the feet. If the feet are outside the picture, the
+  event says that the position is an estimate.
+- **No flicker.** Entering or leaving counts after 0.3 s and two sightings. Someone who stays is one event,
+  not one per picture; leaving fills in its end. All times are capture times, never frame counts.
+- **Interruptions.** A person hidden for up to 5 s continues the same stay. A new track number that appears
+  nearby inside the zone takes the stay over, and the event names both numbers.
+- **Boundaries.** A crossing needs a real step over the line between its ends, more than 1% of the picture
+  to each side. The same person crossing the same way again within 10 s is not repeated.
+- **Schedules.** Local time in the configured timezone. A window that runs past midnight belongs to the day
+  it starts on. Dates can be exceptions. Whoever is inside when a schedule begins is reported then.
+- **Saving.** One writer thread stores events in order, then tells browsers. Messages are only hints: a
+  client that was offline asks `/alerts/summary` and misses nothing.
+- **Incidents.** An event joins an open incident that contains the same tracked object, or one on the same
+  camera within 2 minutes (configurable). Otherwise it opens one. The reason is stored and shown.
+- **Priority.** The highest severity among the events, as set by people on each zone. Detection confidence
+  is shown but never used. The reason is stored as text.
+- **Alerts.** Only for a new incident or a rising priority, so a busy zone does not flood anyone.
+  Informational events never open an incident.
+- **People decide.** Incidents start unconfirmed. Only a person can confirm one, and their name is recorded.
+
+### Evidence
+
+- Cameras with rules keep their last seconds in memory: JPEG, 960 pixels wide, at most 10 per second.
+  Nothing is written to disk without an event.
+- Each event gets an unmarked snapshot at once and a clip from 5 s before to 5 s after (configurable). The
+  zone and box are drawn by the browser, so the original stays untouched. A SHA-256 checksum is stored.
+- Clips are H.264 through Windows (about 1.5 s of work each). Elsewhere they are VP8, which takes 10 to
+  25 s. Up to 40 clips wait; beyond that an event keeps only its snapshot and says so.
+- Recording stops when less than 1 GB is free. Every gap is shown with its reason.
+- Files are reachable only through the API with a permission. Views (once per 10 minutes and file) and
+  downloads are audited. Browsers may not cache them.
+- Evidence is removed after 30 days and events after 180, unless someone marks the incident to be kept.
+
+### Measured on this laptop
+
+Same setup as above, one zone per camera. The footage makes about five events per camera in ten seconds,
+far more than a real site.
+
+| Cameras | Picture to message, median / max | CPU without / with rules | Analysed | Complete evidence |
+|---|---|---|---|---|
+| 1 | 42 / 48 ms | 10 / 14% | 10 fps | 5 of 5 |
+| 4 | 63 / 113 ms | 21 / 37% | 10 fps | 20 of 20 |
+| 8 | 128 / 172 ms | 24 / 50% | 10 fps | 48 of 48, the last one 8 s later |
+
+Including the confirmation time, an entry is reported about 0.3 to 0.4 s after it happens. The API and the
+vision process together used 2.0 to 2.3 GB of memory. A 10 s clip of 960x720 takes about 6 MB, so 100
+events a day need roughly 20 GB for 30 days.
+
+## 9. Correlation and priority (planned)
+
+- Events of several cameras and types join through configurable rules. The rule that joined them is stored
+  on the relationship, so every grouping can be explained.
 - Priority is a documented sum of zone importance, event type and combination weights. Detector
   confidence is shown next to it and is never an input to severity.
 - Cross-camera matches are stored as scored candidates, never as merged identities.
 
-## 9. Language features (planned)
+## 10. Language features (planned)
 
 Text becomes a validated Pydantic filter object, which runs through the same repository functions and
 permission checks as the normal API. A model never writes SQL. A deterministic parser is the baseline,
 so search works offline; an LLM provider is optional. Investigator output must cite record IDs, and
 uncited claims are rejected.
 
-## 10. Decisions
+## 11. Decisions
 
 | # | Decision | Why | Trade-off |
 |---|---|---|---|
@@ -196,8 +248,12 @@ uncited claims are rejected.
 | 10 | Pipes between API and vision process | No open port and no orphan process | Both run on one machine until Redis is added |
 | 11 | Own ByteTrack instead of the library's | Correct numbers with several cameras, uneven frame rates, no AGPL code | We maintain it |
 | 12 | Path stored as JSON in the track | One row per track instead of one per position | Paths cannot be filtered by position in SQL |
+| 13 | Rules in the API, not in the vision process | Edits apply at once; the vision process needs no database | Every track message must pass through the API |
+| 14 | Zones and boundaries are the rules; no separate rule table | Nothing to configure twice | Later rule types may need their own table |
+| 15 | H.264 from Windows first, VP8 as fallback | 15 times faster on real footage, no new package | Two code paths; both are tested |
+| 16 | Migrations switch SQLite foreign keys off and check them afterwards | SQLite changes a table by dropping it, which deleted every row that referred to it | None |
 
-## 11. Risks
+## 12. Risks
 
 | Risk | Impact | Response |
 |---|---|---|
@@ -207,10 +263,11 @@ uncited claims are rejected.
 | 6 GB of GPU memory | Detector, pose and embeddings may not fit together | Load lazily, FP16, measure before adding cameras |
 | Action recognition needs labelled data | Weak models give false alarms | Ship only classes with measured results; the rest stay experimental |
 | Anomaly baselines need normal footage | No meaningful scores at first | A camera reports "calibrating" until it has a baseline |
+| A tracker can lose or swap people in crowds | Missed or doubled events | Events state what is uncertain; people confirm incidents; Phase 9 measures it |
 | Surveillance law and consent | Legal exposure | Retention limits, audit trail, no demographic or emotion inference |
 | SQLite allows one writer | Contention from many cameras | Batch observation writes; PostgreSQL for larger sites |
 
-## 12. Conventions
+## 13. Conventions
 
 - Python: Ruff for lint and format, type hints, 100 columns. TypeScript: strict mode, ESLint.
 - Every schema change is an Alembic migration that also downgrades. A test fails if models and

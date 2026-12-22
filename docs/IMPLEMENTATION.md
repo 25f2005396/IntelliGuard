@@ -10,7 +10,7 @@
 - [~] PostgreSQL: SQL generation is tested, but nothing has run on a PostgreSQL server
 - [x] Sign-in, rotating refresh tokens, sign-out, session list and revocation, lockout, rate limit
 - [x] One-time password links for new accounts and resets
-- [ ] Password reset by email (needs an email service; planned with notifications in Phase 4)
+- [ ] Password reset by email (sending email works since Phase 4; the reset page is not built)
 - [x] Four roles, editable permissions, protection against privilege escalation
 - [x] User management and deactivation
 - [x] Audit log with filters
@@ -32,7 +32,7 @@
 - [x] Resolution and frame rate per camera
 - [x] Live video over HTTP, status over WebSocket
 - [x] Live Surveillance, Cameras and Camera Details pages; camera summary in the Command Center
-- [ ] Monitoring schedules and detection rules per camera (Phase 4, with the rules they control)
+- [x] Monitoring schedule per camera (built in Phase 4)
 
 ## Phase 3: core computer vision
 
@@ -44,13 +44,23 @@
 - [x] Boxes, numbers, confidence, paths and counts over live video
 - [x] Detector health and measured speed on the Observability page
 - [~] Accuracy: checked on a photo and synthetic scenes only, not measured on surveillance footage
-- [ ] Zone membership of tracks (Phase 4, with zones)
 
 ## Phase 4: security detection
 
-- [ ] Zones, boundaries, dwell and schedules, with editors
-- [ ] Events, evidence with a pre-event buffer, alerts, incidents
-- [ ] Email and browser notifications
+- [x] Restricted and monitored zones, several per camera, drawn on the live picture with mouse or keyboard
+- [x] Stay limits (loitering) based on time, which survive short interruptions
+- [x] Boundaries with one or both directions
+- [x] Schedules with overnight windows, weekdays and dated exceptions, per camera, zone or boundary
+- [x] Events with an explanation, their known limitations, and the reason they ended
+- [x] Snapshot and clip per event, including the seconds before it
+- [x] Evidence access control, audit, checksum, retention and exemption from removal
+- [x] Incidents: grouping, priority with a reason, status, assignment, notes, confirmation, history, filters
+- [x] Alerts over WebSocket, in the application and on the live wall; missed ones are recovered
+- [x] Browser notifications, tested with a simulated notification service of the browser
+- [x] Email alerts, tested against a simulated mail server
+- [~] Email through a real provider with TLS: not tested, no account was available
+- [~] Accuracy of events on surveillance footage: not measured, planned for Phase 9
+- [ ] Creating an incident by hand
 
 ## Phase 5: advanced vision
 

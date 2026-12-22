@@ -7,7 +7,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 - Errors return `{"error": {"code", "message", "details", "request_id"}}`.
 - `401` not signed in, `403` missing permission, `409` conflict, `422` invalid input, `429` rate limited.
 
-## Implemented (Phases 1 to 3)
+## Implemented (Phases 1 to 4)
 
 | Method and path | Requires |
 |---|---|
@@ -33,13 +33,22 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `POST /videos/uploads`, `PUT /videos/uploads/{id}?offset=`, `POST /videos` | `cameras.manage` |
 | `GET /surveillance/status`, `GET /surveillance/stream` | `cameras.view` |
 | `POST /surveillance/start`, `/surveillance/stop` | `cameras.control` |
+| `GET /zones?camera_id=`, `/boundaries?camera_id=`, `/schedules` | `cameras.view` |
+| `POST /zones`, `PUT` and `DELETE /zones/{id}`; the same for `/boundaries` and `/schedules` | `zones.manage` |
+| `GET /events`, `/events/{id}` | `incidents.view`; evidence is listed only with `evidence.view` |
+| `GET /alerts`, `/alerts/summary` | `incidents.view` |
+| `POST /alerts/{id}/acknowledge` | `incidents.manage` |
+| `GET /incidents`, `/incidents/{id}` | `incidents.view` |
+| `PATCH /incidents/{id}/status`, `POST /incidents/{id}/notes`, `/incidents/{id}/confirm`, `PUT /incidents/{id}/assignee`, `GET /incidents/assignees` | `incidents.manage` |
+| `GET /evidence`, `/evidence/{id}`, `/evidence/{id}/content` | `evidence.view` |
+| `GET /evidence/{id}/download`, `PUT /incidents/{id}/keep-evidence` | `evidence.manage` |
+| `PUT /auth/preferences` | Signed in |
 | `GET /health/live`, `/health/ready` (no base path) | Public |
 
 ## Planned
 
 | Phase | Endpoints |
 |---|---|
-| 4 | `/zones`, `/boundaries`, `/rules`, `/events`, `/incidents`, `/alerts`, `/evidence`, `/evidence/{id}/download` |
 | 5 | `/identities` |
 | 6 | `/intelligence/correlations`, `/analytics/anomalies` |
 | 7 | `/intelligence/search`, `/intelligence/incidents/{id}/analysis` |
@@ -75,4 +84,11 @@ picture, and `captured_at` equals that of the video frame:
  "tracks": [{"number": 3, "class_name": "person", "confidence": 0.91, "box": [0.1, 0.2, 0.2, 0.8], "first_seen": 1797999990.1}]}
 ```
 
-Event, incident and alert channels are planned.
+Channels `events`, `incidents` and `alerts` say that something changed, and go only to people with
+`incidents.view`. They hold IDs, except `alerts`, which carries the whole alert. After connecting, ask
+`GET /alerts/summary` for what was missed.
+
+## Incident status
+
+`new` → `acknowledged` → `investigating` → `resolved` or `false_positive`. Steps may be skipped. A closed
+incident can be reopened, which returns it to `investigating`. Anything else gives `409`.

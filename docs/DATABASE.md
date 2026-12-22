@@ -3,7 +3,7 @@
 Keys are UUIDs. Timestamps are UTC. Tables are migrated in the phase that first uses them, so the
 schema never contains tables without code behind them.
 
-## Migrated (Phases 1 to 3)
+## Migrated (Phases 1 to 4)
 
 | Table | Key columns | Notes |
 |---|---|---|
@@ -22,25 +22,24 @@ schema never contains tables without code behind them.
 | `cameras` (added) | `detection_enabled`, `detection_fps`, `detection_confidence`, `detection_classes` JSON | Off for cameras that existed before this migration |
 | `tracking_sessions` | `camera_id`, `model`, `started_at`, `ended_at` | One uninterrupted connection |
 | `tracked_objects` | `session_id`, `camera_id`, `track_number`, `class_name`, `status`, `first_seen_at`, `last_seen_at`, `best_confidence`, `mean_confidence`, `path` JSON | Path points are seconds since first seen, x and y. Kept for `IG_TRACK_RETENTION_DAYS` |
+| `schedules` | `name` unique, `windows` JSON, `exceptions` JSON | Weekly windows and dated exceptions, in local time |
+| `zones` | `camera_id`, `name`, `kind`, `polygon` JSON, `classes` JSON, `severity`, `dwell_seconds`, `is_enabled`, `schedule_mode`, `schedule_id` | Name unique per camera. Points are fractions of the picture |
+| `boundaries` | `camera_id`, `name`, `line` JSON, `direction`, and the same rule columns | |
+| `detection_events` | `type`, `severity`, `camera_id`, `zone_id`, `boundary_id`, `rule_name`, `incident_id`, `grouped_by`, `session_id`, `track_number`, `confidence`, `model`, `occurred_at`, `ended_at`, `end_reason`, `summary`, `details` JSON, `evidence_status` | Copies names and the shape, so it stays readable after a zone or camera is removed |
+| `evidence` | `event_id`, `kind`, `storage_key` unique, `media_type`, `size_bytes`, `sha256`, `starts_at`, `ends_at` | The file is in the storage folder |
+| `incidents` | `number` unique, `title`, `status`, `priority`, `priority_reason`, `camera_id`, `assignee_id`, `confirmed_at`, `confirmed_by_id`, `closed_at`, `keep_evidence` | |
+| `alerts` | `incident_id`, `event_id`, `severity`, `message`, `status`, `acknowledged_at`, `acknowledged_by_id`, `resolved_at` | |
+| `incident_activity` | `incident_id`, `kind`, `text`, `author_id`, `author_label` | Notes and every change by a person. Never edited |
+| `cameras`, `users` (added) | `schedule_id`; `email_alerts_from` | |
 
 ## Planned
 
 | Phase | Table | Key relationships and columns |
 |---|---|---|
-| 4 | `zones`, `zone_schedules` | `camera_id`, `polygon` JSON in normalised coordinates, `type`, `severity` |
-| 4 | `boundaries` | `camera_id`, `line` JSON, `prohibited_direction` |
-| 4 | `detection_rules` | `camera_id`, `zone_id`, `boundary_id`, `rule_type`, `parameters` JSON |
-| 4 | `detection_events` | `rule_id`, `tracked_object_id`, `occurred_at`, `confidence`, `explanation` JSON, `dedup_key` unique |
-| 4 | `evidence` | `event_id`, `storage_key`, `sha256`, `media_type`, `expires_at` |
-| 4 | `alerts`, `notifications` | `event_id`, `incident_id`, `assignee_id`, `acknowledged_at`, `read_at` |
-| 4 | `incidents`, `incident_notes` | `status`, `priority`, `assignee_id`, `confirmed_by` |
 | 5 | `authorized_identities`, `face_embeddings` | Consent record, encrypted vector, `expires_at` |
 | 6 | `incident_relationships` | `source_event_id`, `target_event_id`, `relation`, `reason`, `score` |
 | 8 | `floor_plans`, `camera_placements` | Image key, position, coverage polygon |
 | 9 | `datasets`, `experiments`, `experiment_results` | Version, split checksums, configuration, seed, metrics |
 | 9 | `operator_feedback` | `event_id`, `verdict`, `user_id` |
-
-Planned indexes: `detection_events(camera_id, occurred_at)`, `detection_events(rule_type, occurred_at)`,
-`incidents(status, priority, created_at)`.
 
 Images and video never enter the database, only a storage key and checksum.

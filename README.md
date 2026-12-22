@@ -2,8 +2,9 @@
 
 Adaptive AI surveillance and security intelligence platform, built in tested phases.
 
-**Current state: Phases 1 to 3.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
-tracking of people, vehicles and bags work. There are no zones, alerts or incidents yet.
+**Current state: Phases 1 to 4.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
+tracking of people, vehicles and bags work. Zones, boundaries, stay limits and schedules turn them into
+events with evidence, alerts and incidents. Actions, search and analytics are not built yet.
 See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for exactly what works.
 
 ## Install
@@ -39,6 +40,11 @@ a throwaway database. The browser tests use Microsoft Edge and ports 3100 and 81
 | Watch a camera | Cameras, Add camera, Test connection, then Start. Video appears under Live Surveillance |
 | Update after pulling changes | Run `scripts\setup.ps1` again |
 | Detect people | On by default for new cameras. Change types and confidence with Edit on the Cameras page |
+| Report people in an area | Zones and Boundaries, choose the camera, Add zone, draw it on the picture |
+| Report only outside working hours | Schedules, Add schedule, then choose it in the zone or the camera |
+| Handle an alert | Open it from the bell, check the evidence, then acknowledge, investigate and resolve |
+| Get alerts by email | Set `IG_SMTP_HOST` and the options near it in `backend\.env`, then Your account, Notifications |
+| Change how long evidence is kept | `IG_EVIDENCE_RETENTION_DAYS` (30) and `IG_EVENT_RETENTION_DAYS` (180) in `backend\.env` |
 | Reset a password | Users, the row menu, Create password link |
 | Locked out of every admin account | Run `scripts\create-admin.ps1` on the server |
 | Change the database schema | Edit the models, then in `backend`: `.venv\Scripts\alembic revision --autogenerate -m "..."` |
