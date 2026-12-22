@@ -6,7 +6,12 @@ import secrets
 import shutil
 import sys
 import tempfile
+import threading
+import time
+from base64 import b64encode
+from contextlib import suppress
 from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -15,7 +20,14 @@ sys.path.insert(0, str(backend))
 for old in Path(tempfile.gettempdir()).glob("intelliguard-e2e-*"):
     shutil.rmtree(old, ignore_errors=True)
 folder = Path(tempfile.mkdtemp(prefix="intelliguard-e2e-"))
+from tests.mail import MailServer  # noqa: E402
+
+mail = MailServer(Path(__file__).resolve().parents[2] / ".cache" / "e2e" / "mails.txt")
 os.environ.update(
+    IG_SMTP_HOST="127.0.0.1",
+    IG_SMTP_PORT=str(mail.port),
+    IG_SMTP_SECURITY="none",
+    IG_PUBLIC_URL="http://localhost:3100",
     IG_ENVIRONMENT="test",
     IG_SECRET_KEY=secrets.token_urlsafe(48),
     IG_DATABASE_URL=f"sqlite:///{(folder / 'e2e.db').as_posix()}",
@@ -144,6 +156,38 @@ def write_history() -> None:
         db.commit()
 
 
+class NetworkCamera(BaseHTTPRequestHandler):
+    """Sends pictures without end like an IP camera (MJPEG over HTTP), and asks for a password."""
+
+    def do_GET(self) -> None:
+        if self.headers.get("Authorization") != "Basic " + b64encode(b"viewer:e2e-camera").decode():
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="camera"')
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=picture")
+        self.end_headers()
+        video = cv2.VideoCapture(str(footage / "street.avi"))
+        with suppress(OSError):  # The other side hung up.
+            while True:
+                read, picture = video.read()
+                if not read:
+                    video.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    continue
+                data = cv2.imencode(".jpg", picture)[1].tobytes()
+                head = (
+                    f"--picture\r\nContent-Type: image/jpeg\r\nContent-Length: {len(data)}\r\n\r\n"
+                )
+                self.wfile.write(head.encode() + data + b"\r\n")
+                time.sleep(0.1)
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+
+cameras = ThreadingHTTPServer(("127.0.0.1", 8101), NetworkCamera)
+threading.Thread(target=cameras.serve_forever, daemon=True).start()
 write_history()
 create_admin(account["username"], account["email"], "E2E Root", account["password"])
 # Same proxy setting as scripts/dev.ps1.

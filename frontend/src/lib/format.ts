@@ -33,6 +33,7 @@ const ACTIONS: Record<string, string> = {
   "auth.login": "Signed in",
   "auth.logout": "Signed out",
   "auth.change_password": "Changed password",
+  "auth.request_reset": "Asked for a password link",
   "auth.set_password": "Set password from link",
   "auth.revoke_session": "Ended a session",
   "auth.refresh_reuse": "Reused session token blocked",

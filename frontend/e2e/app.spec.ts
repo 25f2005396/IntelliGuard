@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import account from "./account.json";
+import { footage } from "./helpers";
 
 async function signIn(page: Page, username = account.username, password = account.password) {
   await page.goto("/login");
@@ -39,12 +41,32 @@ test("the command center shows real readings and survives a reload", async ({ pa
   expect(stored).not.toMatch(/ey[A-Za-z0-9]|ig_refresh/);
 });
 
+test("a forgotten password is replaced with a link from an email", async ({ page }) => {
+  await signIn(page);
+  await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+  await addUser(page, "forgetful", "Viewer");
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Get a link by email" }).click();
+  await expect(page.getByRole("heading", { name: "Forgotten password" })).toBeVisible();
+  await page.getByLabel("Username or email").fill("forgetful");
+  await page.getByRole("button", { name: "Send link" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  const mail = () => readFile(footage("mails.txt"), "utf8").catch(() => "");
+  await expect.poll(mail).toContain("To: forgetful@example.com");
+  await page.goto(/http:\/\/localhost:3100\/set-password#token=\S+/.exec(await mail())![0]);
+  await page.getByLabel("New password", { exact: true }).fill("seven quiet lanterns");
+  await page.getByLabel("Repeat new password").fill("seven quiet lanterns");
+  await page.getByRole("button", { name: "Set password" }).click();
+  await expect(page.getByRole("heading", { name: "Password set" })).toBeVisible();
+});
+
 test("a new user sets a password, sees only permitted pages and loses access when deactivated", async ({ page, browser }) => {
   await signIn(page);
   await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
   const link = await addUser(page, "e2e-viewer", "Viewer");
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByText("Password not set")).toBeVisible();
+  await expect(page.getByRole("row", { name: /e2e-viewer/ }).getByText("Password not set")).toBeVisible();
 
   const context = await browser.newContext();
   const viewer = await context.newPage();

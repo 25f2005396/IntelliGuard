@@ -1,13 +1,14 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, Input } from "@/components/ui/form";
-import { signIn } from "@/lib/api";
+import { publicApi, signIn } from "@/lib/api";
 
 const schema = z.object({
   identifier: z.string().trim().min(1, "Enter your username or email"),
@@ -18,6 +19,7 @@ export default function LoginPage() {
   const router = useRouter();
   const client = useQueryClient();
   const [error, setError] = useState<string>();
+  const options = useQuery({ queryKey: ["sign-in-options"], queryFn: () => publicApi<{ password_reset: boolean }>("/auth/options") });
   const { register, handleSubmit, formState } = useForm({ resolver: zodResolver(schema) });
 
   const submit = handleSubmit(async ({ identifier, password }) => {
@@ -48,7 +50,9 @@ export default function LoginPage() {
           {formState.isSubmitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>
-      <p className="mt-4 text-muted">Forgotten your password? Ask an administrator for a reset link.</p>
+      <p className="mt-4 text-muted">
+        Forgotten your password? {options.data?.password_reset ? <Link href="/forgot-password" className="text-info hover:underline">Get a link by email</Link> : "Ask an administrator for a reset link."}
+      </p>
     </>
   );
 }
