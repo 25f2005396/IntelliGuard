@@ -18,6 +18,7 @@ from app.services.association_service import Associator
 from app.services.health_service import HealthRecorder
 from app.services.identity_service import IdentityMatcher
 from app.services.realtime import FrameHub, MessageHub, message
+from app.services.research_service import ResearchRunner
 from app.services.security_monitor import SecurityMonitor
 from app.services.tracking_service import TrackRecorder
 from app.services.vision_supervisor import VisionSupervisor
@@ -46,6 +47,7 @@ class Runtime:
         self.frames = FrameHub(loop, self.supervisor.watch)
         self.associations = Associator()
         self.identities = IdentityMatcher()
+        self.research = ResearchRunner()
         # Looks at people wait here, because comparing them may write to the database.
         self._looks: queue.Queue[tuple[dict[str, Any], bytes] | None] = queue.Queue(maxsize=200)
         self._people = threading.Thread(target=self._compare_people, name="people", daemon=True)
@@ -139,6 +141,7 @@ class Runtime:
         )
 
     def close(self) -> None:
+        self.research.close()
         self.supervisor.close()
         self._looks.put(None)
         self._people.join(5)

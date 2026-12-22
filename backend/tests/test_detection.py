@@ -12,6 +12,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+from PIL import Image
 from sqlalchemy import select
 
 from app.core.config import BACKEND_DIR, get_settings
@@ -418,6 +419,7 @@ def test_the_yolo_library_sends_nothing_out():
 @needs_model
 def test_the_real_model_finds_people_and_a_bus(device):
     detector = YoloDetector(MODELS_DIR / MODEL.filename, MODEL.sha256, device)
+    assert Image.open.__module__ == "PIL.Image"  # The library must not replace it for all.
     empty, found = detector.detect([np.full((480, 640, 3), 90, np.uint8), street()])
     # Another number and shape of pictures must not cause a pause of seconds.
     wide = cv2.resize(street()[300:760], (1280, 720))

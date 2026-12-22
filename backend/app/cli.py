@@ -3,6 +3,8 @@
 import argparse
 import getpass
 import sys
+import zipfile
+from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
@@ -13,6 +15,7 @@ from app.core.permissions import SUPER_ADMIN
 from app.core.security import hash_password
 from app.database.session import new_session
 from app.models import Role, User
+from app.research import imports
 from app.schemas.identity import Email, FullName, NewPassword, Username
 from app.services import audit_service, auth_service, user_service
 from app.services.context import RequestInfo
@@ -50,6 +53,22 @@ def create_admin(username: str, email: str, full_name: str, password: str) -> Us
     return user
 
 
+def _prepare_dataset(name: str, archive: Path | None) -> int:
+    folder = get_settings().storage_dir / "datasets" / name
+    try:
+        if name == "simulated-movement":
+            count = imports.simulated_movement(folder)
+        elif archive is None:
+            raise ValueError("Give the path of the downloaded zip file.")
+        else:
+            count = (imports.penn_fudan if name == "penn-fudan" else imports.mot15)(archive, folder)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(f"Prepared {count} items in {folder}. Register the folder under Datasets.")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -62,7 +81,12 @@ def main() -> int:
     )
     fetch = commands.add_parser("download-model", help="download a model file")
     fetch.add_argument("name", nargs="?", default=DEFAULT_MODEL, choices=[*ALL_MODELS, "all"])
+    prepare = commands.add_parser("prepare-dataset", help="convert a downloaded public dataset")
+    prepare.add_argument("format", choices=["penn-fudan", "mot15", "simulated-movement"])
+    prepare.add_argument("archive", nargs="?", type=Path, help="the downloaded zip file")
     args = parser.parse_args()
+    if args.command == "prepare-dataset":
+        return _prepare_dataset(args.format, args.archive)
     if args.command == "download-model":
         for model in ALL_MODELS.values() if args.name == "all" else [ALL_MODELS[args.name]]:
             print(f"{model.name}: {download(model, get_settings().models_dir)}")

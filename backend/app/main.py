@@ -29,6 +29,7 @@ from app.api.routes import (
     intelligence,
     people,
     realtime,
+    research,
     rules,
     site,
     system,
@@ -42,6 +43,7 @@ from app.services import (
     camera_service,
     detection_service,
     evidence_service,
+    research_service,
     system_service,
     tracking_service,
     user_service,
@@ -70,6 +72,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         video_service.clean_up(db)
         tracking_service.close_interrupted(db)
         evidence_service.clean_up(db)
+        research_service.recover(db)
         app.state.runtime = runtime = Runtime(asyncio.get_running_loop())
         runtime.supervisor.set_detector(detection_service.detector_config(db))
         runtime.reload()
@@ -149,6 +152,7 @@ def create_app() -> FastAPI:
         people,
         incidents,
         intelligence,
+        research,
         realtime,
         system,
     ):

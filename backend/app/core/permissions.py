@@ -18,6 +18,8 @@ class Perm(StrEnum):
     IDENTITIES_VIEW = "identities.view"
     IDENTITIES_MANAGE = "identities.manage"
     ANALYTICS_VIEW = "analytics.view"
+    RESEARCH_VIEW = "research.view"
+    RESEARCH_MANAGE = "research.manage"
     USERS_READ = "users.read"
     USERS_MANAGE = "users.manage"
     ROLES_MANAGE = "roles.manage"
@@ -39,6 +41,8 @@ DESCRIPTIONS: dict[Perm, str] = {
     Perm.IDENTITIES_VIEW: "View enrolled people and where they may have been seen",
     Perm.IDENTITIES_MANAGE: "Enrol people with their consent, and remove them",
     Perm.ANALYTICS_VIEW: "View statistics about events and movement",
+    Perm.RESEARCH_VIEW: "View datasets, experiments and quality measurements",
+    Perm.RESEARCH_MANAGE: "Register datasets and run experiments",
     Perm.USERS_READ: "View user accounts and roles",
     Perm.USERS_MANAGE: "Create, edit and deactivate user accounts",
     Perm.ROLES_MANAGE: "Change what each role can do",
@@ -73,6 +77,8 @@ SYSTEM_ROLES: dict[str, tuple[str, str, frozenset[Perm]]] = {
                 Perm.IDENTITIES_VIEW,
                 Perm.IDENTITIES_MANAGE,
                 Perm.ANALYTICS_VIEW,
+                Perm.RESEARCH_VIEW,
+                Perm.RESEARCH_MANAGE,
                 Perm.USERS_READ,
                 Perm.SETTINGS_READ,
                 Perm.AUDIT_READ,

@@ -21,6 +21,7 @@ from app.models.people import (
     IdentitySighting,
     TrackAssociation,
 )
+from app.models.research import Dataset, Experiment
 from app.models.security import (
     ActivityRule,
     Alert,
@@ -50,8 +51,10 @@ __all__ = [
     "CameraLink",
     "CameraPlacement",
     "CorrelationRule",
+    "Dataset",
     "DetectionEvent",
     "Evidence",
+    "Experiment",
     "FaceEmbedding",
     "FloorArea",
     "FloorPlan",

@@ -97,20 +97,20 @@ class Baseline:
     def _scaled(self, samples: np.ndarray) -> np.ndarray:
         return (samples - self._middle) / self._spread
 
-    def _distances(self, samples: np.ndarray) -> np.ndarray:
+    def distances(self, samples: np.ndarray) -> np.ndarray:
         found, _ = self._index.kneighbors(self._scaled(samples), NEIGHBOURS)
         return found.mean(axis=1)
 
     @property
     def flagged(self) -> float:
         """Share of held-back normal movement that would be reported as unusual."""
-        return float((self._distances(self._held) > self.limit).mean())
+        return float((self.distances(self._held) > self.limit).mean())
 
     def judge(self, sample: list[float]) -> Result:
         return self.judge_all(np.array([sample]))[0]
 
     def judge_all(self, samples: np.ndarray) -> list[Result]:
-        distances = self._distances(samples)
+        distances = self.distances(samples)
         shares = np.searchsorted(self._usual, distances) / len(self._usual) * 100
         return [
             Result(round(float(share), 1), bool(distance > self.limit), self._reasons(sample))

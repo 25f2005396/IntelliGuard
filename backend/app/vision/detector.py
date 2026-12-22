@@ -70,7 +70,13 @@ class _Yolo:
         os.environ["YOLO_VERBOSE"] = "false"
         try:
             import torch
+            from PIL import Image
+
+            opener = Image.open
             from ultralytics import YOLO
+
+            # It replaces this for the whole process, to add packages for more kinds of files.
+            Image.open = opener
         except ImportError as error:
             raise DetectorError("packages_missing") from error
         use_gpu = device != "cpu" and torch.cuda.is_available()
@@ -112,11 +118,11 @@ class _Yolo:
 
 
 class YoloDetector(_Yolo):
-    def __init__(self, path: Path, sha256: str, device: str = "auto") -> None:
+    def __init__(
+        self, path: Path, sha256: str, device: str = "auto", confidence: float = LOW_CONFIDENCE
+    ) -> None:
         classes = [index for index, _ in CLASSES.values()]
-        super().__init__(
-            path, sha256, device, "detect", {"conf": LOW_CONFIDENCE, "classes": classes}
-        )
+        super().__init__(path, sha256, device, "detect", {"conf": confidence, "classes": classes})
 
     def detect(self, frames: list[np.ndarray]) -> list[list[Detection]]:
         found = []
@@ -130,8 +136,22 @@ class YoloDetector(_Yolo):
 
 
 class YoloPose(_Yolo):
-    def __init__(self, path: Path, sha256: str, device: str = "auto") -> None:
-        super().__init__(path, sha256, device, "pose", {"conf": 0.25})
+    def __init__(
+        self, path: Path, sha256: str, device: str = "auto", confidence: float = 0.25
+    ) -> None:
+        super().__init__(path, sha256, device, "pose", {"conf": confidence})
+
+    def detect(self, frames: list[np.ndarray]) -> list[list[Detection]]:
+        """People with their joints. Used to measure this model on its own."""
+        found = []
+        for result, scale, left, top in self._predict(frames):
+            boxes = result.boxes.xyxy.float().cpu().numpy()
+            boxes = (boxes - [left, top, left, top]) / scale
+            scores = result.boxes.conf.float().cpu().numpy()
+            found.append(
+                [Detection(b, float(s), "person") for b, s in zip(boxes, scores, strict=True)]
+            )
+        return found
 
     def add_poses(self, frames: list[np.ndarray], found: list[list[Detection]]) -> None:
         """Give each detected person the joints found in the same place."""
