@@ -43,7 +43,7 @@ export function EditAndRemove({ camera, onRemoved }: { camera: Camera; onRemoved
       <ConfirmDialog
         open={open === "remove"}
         title={`Remove ${camera.name}?`}
-        description={`This deletes the camera and its connection history${camera.source_type === "video" ? ", and the uploaded video" : ""}. It cannot be undone.`}
+        description={`This deletes the camera with its zones, boundaries and history${camera.source_type === "video" ? ", and the uploaded video" : ""}. Recorded incidents and evidence are kept. It cannot be undone.`}
         confirm="Remove camera"
         busy={remove.isPending}
         onConfirm={() => remove.mutate()}

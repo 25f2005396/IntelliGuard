@@ -1,5 +1,6 @@
 "use client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { EditAndRemove, PowerButton } from "@/components/camera-actions";
@@ -97,6 +98,7 @@ function CameraDetails({ camera }: { camera: Camera }) {
                       ["Detection delay", measured(live.detection_delay_ms, "ms")],
                     ] as [string, string][])
                   : []),
+                ["Watched", <Link key="zones" href={`/zones?camera=${camera.id}`} className="text-info hover:underline">Zones and boundaries</Link>],
                 ["Maximum width", `${camera.max_width} pixels`],
                 ["Last connected", formatDateTime(camera.last_connected_at, workspace.timezone)],
               ]}

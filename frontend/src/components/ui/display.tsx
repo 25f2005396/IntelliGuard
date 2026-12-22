@@ -37,6 +37,14 @@ const TONES = {
   off: "bg-line-strong",
 } as const;
 export type Tone = keyof typeof TONES;
+export const TONE_TEXT: Record<Tone, string> = {
+  ok: "text-ok",
+  info: "text-info",
+  medium: "text-medium",
+  high: "text-high",
+  critical: "text-critical",
+  off: "text-muted",
+};
 
 /** The words carry the meaning; the dot only reinforces it. */
 export function Status({ tone, children }: { tone: Tone; children: ReactNode }) {

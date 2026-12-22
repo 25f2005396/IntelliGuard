@@ -28,12 +28,13 @@ export function DetectorNotice({ cameras }: { cameras: Camera[] }) {
 }
 
 export function OverlayButtons() {
-  const { boxes, paths, toggle } = useOverlay();
+  const { boxes, paths, zones, toggle } = useOverlay();
   const style = "text-muted aria-pressed:border-ink aria-pressed:text-ink";
   return (
     <div role="group" aria-label="Show on video" className="flex gap-2">
       <Button aria-pressed={boxes} onClick={() => toggle("boxes")} className={style}>Boxes</Button>
       <Button aria-pressed={paths} disabled={!boxes} onClick={() => toggle("paths")} className={style}>Paths</Button>
+      <Button aria-pressed={zones} onClick={() => toggle("zones")} className={style}>Zones</Button>
     </div>
   );
 }

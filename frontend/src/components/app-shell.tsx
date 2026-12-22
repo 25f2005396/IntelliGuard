@@ -1,7 +1,8 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, Cctv, ChevronDown, KeyRound, LayoutDashboard, LogOut, Menu, MonitorPlay, ScrollText, Settings, UserRound, Users, X,
+  Activity, Bell, CalendarClock, Cctv, ChevronDown, FileVideo, KeyRound, LayoutDashboard, ListTree, LogOut, Menu, MonitorPlay, ScrollText, Settings, ShieldAlert,
+  SquareDashed, UserRound, Users, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -9,11 +10,13 @@ import { DropdownMenu } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Wordmark } from "@/components/wordmark";
-import { Status } from "@/components/ui/display";
+import { Status, TONE_TEXT } from "@/components/ui/display";
+import { useAlertSummary } from "@/hooks/use-alerts";
 import { useLiveConnection } from "@/hooks/use-live-connection";
 import { useMe } from "@/hooks/use-me";
 import { signOut } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { SEVERITIES } from "@/lib/security";
 import { useLive } from "@/store/live";
 import { useToasts } from "@/store/toasts";
 
@@ -25,6 +28,22 @@ const NAV = [
       { href: "/", label: "Command Center", icon: LayoutDashboard, needs: null },
       { href: "/live", label: "Live Surveillance", icon: MonitorPlay, needs: "cameras.view" },
       { href: "/cameras", label: "Cameras", icon: Cctv, needs: "cameras.view" },
+    ],
+  },
+  {
+    group: "Security",
+    items: [
+      { href: "/alerts", label: "Alerts", icon: Bell, needs: "incidents.view" },
+      { href: "/incidents", label: "Incidents", icon: ShieldAlert, needs: "incidents.view" },
+      { href: "/events", label: "Events", icon: ListTree, needs: "incidents.view" },
+      { href: "/evidence", label: "Evidence", icon: FileVideo, needs: "evidence.view" },
+    ],
+  },
+  {
+    group: "Rules",
+    items: [
+      { href: "/zones", label: "Zones and Boundaries", icon: SquareDashed, needs: "cameras.view" },
+      { href: "/schedules", label: "Schedules", icon: CalendarClock, needs: "cameras.view" },
     ],
   },
   {
@@ -90,6 +109,23 @@ function Clock({ timeZone }: { timeZone: string }) {
   );
 }
 
+/** The newest state always comes from the server, so alerts missed while offline are counted too. */
+function AlertsLink() {
+  const { data } = useAlertSummary();
+  const count = data?.unacknowledged ?? 0;
+  const worst = data?.newest[0];
+  return (
+    <Link
+      href="/alerts"
+      aria-label={count ? `${count} ${count === 1 ? "alert" : "alerts"} not acknowledged` : "Alerts"}
+      className="flex h-8 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-raised hover:text-ink"
+    >
+      <Bell aria-hidden className={cn("size-4", worst && TONE_TEXT[SEVERITIES[worst.severity].tone])} />
+      {count > 0 && <span className="font-semibold tabular-nums text-ink">{count > 99 ? "99+" : count}</span>}
+    </Link>
+  );
+}
+
 const menuItem = "flex items-center gap-2.5 rounded-sm px-2 py-1.5 outline-none data-highlighted:bg-line";
 
 function UserMenu() {
@@ -134,7 +170,7 @@ function UserMenu() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { workspace, can } = useMe();
-  const canView = can("cameras.view");
+  const canView = can("cameras.view") || can("incidents.view");
   useLiveConnection(canView);
   const interrupted = useLive((s) => s.state === "interrupted");
   const [open, setOpen] = useState(false);
@@ -166,6 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
           <span className="mr-auto truncate font-medium">{workspace.organization_name}</span>
           {canView && interrupted && <Status tone="high">Live updates interrupted</Status>}
+          {can("incidents.view") && <AlertsLink />}
           <Clock timeZone={workspace.timezone} />
           <UserMenu />
         </header>

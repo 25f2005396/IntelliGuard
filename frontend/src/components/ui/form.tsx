@@ -12,6 +12,25 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
   return <select className={cn(control, "pr-8", className)} {...props} />;
 }
 
+export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
+  return <textarea className={cn(control, "h-auto resize-y py-2", className)} {...props} />;
+}
+
+/** A compact select for the row of filters above a list. */
+export function Filter({ label, value, options, onChange, className }: {
+  label: string;
+  value: string;
+  options: readonly (readonly [value: string, text: string])[];
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  return (
+    <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={cn("w-44", className)}>
+      {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+    </Select>
+  );
+}
+
 type ControlProps = { id: string; "aria-invalid": boolean; "aria-describedby": string | undefined };
 
 /** Connects a label, hint and error message to one control. */

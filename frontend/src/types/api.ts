@@ -20,7 +20,13 @@ export type User = {
   created_at: string;
 };
 export type Workspace = { organization_name: string; timezone: string };
-export type Me = { user: User; permissions: string[]; workspace: Workspace };
+export type Me = {
+  user: User;
+  permissions: string[];
+  workspace: Workspace;
+  email_alerts_from: Severity | null;
+  email_available: boolean;
+};
 export type Page<T> = { items: T[]; total: number; page: number; page_size: number };
 export type PasswordLink = { token: string; expires_at: string };
 export type Session = {
@@ -132,6 +138,7 @@ export type Camera = {
   max_width: number;
   target_fps: number;
   detection: DetectionOptions;
+  schedule_id: string | null;
   is_enabled: boolean;
   last_connected_at: string | null;
   live: CameraStatus;
@@ -143,3 +150,114 @@ export type CameraSource =
 export type CameraTest = { ok: boolean; error: string | null; width: number | null; height: number | null; image: string | null };
 export type HealthEntry = Pick<CameraStatus, "status" | "error" | "captured_fps" | "processed_fps" | "latency_ms"> & { observed_at: string };
 export type SurveillanceStatus = { total: number; enabled: number; online: number; cameras: CameraStatus[] };
+
+export type Severity = "informational" | "low" | "medium" | "high" | "critical";
+/** x and y as fractions of the picture. */
+export type Point = [number, number];
+type Rule = {
+  id: string;
+  camera_id: string;
+  name: string;
+  classes: string[];
+  severity: Severity;
+  is_enabled: boolean;
+  schedule_mode: "camera" | "always" | "own";
+  schedule_id: string | null;
+};
+export type Zone = Rule & { kind: "restricted" | "monitored"; polygon: Point[]; dwell_seconds: number | null };
+export type Boundary = Rule & { line: [Point, Point]; direction: "both" | "forward" | "backward" };
+export type TimeWindow = { days: number[]; start: string; end: string };
+export type ScheduleException = { date: string; name: string; active: boolean };
+export type Schedule = { id: string; name: string; windows: TimeWindow[]; exceptions: ScheduleException[] };
+
+export type EventType = "zone_entry" | "loitering" | "boundary_crossing";
+export type Evidence = {
+  id: string;
+  event_id: string;
+  kind: "snapshot" | "clip";
+  media_type: string;
+  size_bytes: number;
+  sha256: string;
+  width: number;
+  height: number;
+  starts_at: string;
+  ends_at: string;
+};
+export type EvidenceItem = Evidence & {
+  event_type: EventType;
+  event_summary: string;
+  severity: Severity;
+  camera_name: string;
+  incident_id: string | null;
+};
+export type SecurityEvent = {
+  id: string;
+  type: EventType;
+  severity: Severity;
+  camera_id: string | null;
+  camera_name: string;
+  rule_name: string;
+  incident_id: string | null;
+  grouped_by: "opened" | "same_object" | "same_camera" | null;
+  track_number: number;
+  class_name: string;
+  confidence: number;
+  model: string;
+  occurred_at: string;
+  ended_at: string | null;
+  end_reason: string | null;
+  summary: string;
+  details: {
+    shape: Point[];
+    box: [number, number, number, number];
+    point: Point;
+    /** Seconds before the event, then x and y. */
+    path: [number, number, number][];
+    schedule: string | null;
+    detected_at: number;
+    dwell_seconds?: number;
+    limitations: string[];
+  };
+  evidence_status: "pending" | "ready" | "partial" | "failed" | "expired";
+  evidence_error: string | null;
+  evidence: Evidence[];
+};
+export type IncidentStatus = "new" | "acknowledged" | "investigating" | "resolved" | "false_positive";
+export type Alert = {
+  id: string;
+  incident_id: string;
+  incident_number: number;
+  camera_id: string | null;
+  camera_name: string;
+  title: string;
+  severity: Severity;
+  message: string;
+  status: "new" | "acknowledged" | "resolved";
+  created_at: string;
+  acknowledged_at: string | null;
+  acknowledged_by: string | null;
+  resolved_at: string | null;
+  assignee: string | null;
+};
+export type AlertSummary = { unacknowledged: number; open_incidents: number; newest: Alert[] };
+export type Person = { id: string; username: string; full_name: string };
+export type Incident = {
+  id: string;
+  number: number;
+  title: string;
+  status: IncidentStatus;
+  priority: Severity;
+  priority_reason: string;
+  camera_id: string | null;
+  camera_name: string;
+  first_event_at: string;
+  last_event_at: string;
+  assignee: Person | null;
+  confirmed_at: string | null;
+  confirmed_by: Person | null;
+  closed_at: string | null;
+  keep_evidence: boolean;
+  event_count: number;
+};
+export type Activity = { id: string; kind: string; text: string; author_label: string; created_at: string };
+export type IncidentDetail = Incident & { events: SecurityEvent[]; activity: Activity[]; alerts: Alert[] };

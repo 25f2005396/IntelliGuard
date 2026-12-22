@@ -18,7 +18,7 @@ export default function AuditPage() {
   return (
     <>
       <title>Audit Log · IntelliGuard X</title>
-      <PageHeader title="Audit Log" description="Sign-ins and administrative changes. Entries cannot be edited or deleted here." />
+      <PageHeader title="Audit Log" description="Sign-ins, changes, and who viewed evidence. Entries cannot be edited or deleted here." />
       <Panel>
         <div className="flex flex-wrap gap-2 border-b border-line p-3">
           <Input type="search" aria-label="Filter by username" placeholder="Username" value={filters.actor} onChange={(e) => change({ actor: e.target.value })} className="w-52" />
@@ -26,6 +26,11 @@ export default function AuditPage() {
             <option value="">All areas</option>
             <option value="auth.">Sign-in and passwords</option>
             <option value="camera">Cameras</option>
+            <option value="zones.">Zones</option>
+            <option value="boundaries.">Boundaries</option>
+            <option value="schedules.">Schedules</option>
+            <option value="incidents.">Incidents</option>
+            <option value="evidence.">Evidence</option>
             <option value="users.">Users</option>
             <option value="roles.">Roles</option>
             <option value="settings.">Settings</option>

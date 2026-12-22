@@ -99,6 +99,14 @@ export async function openStream(path: string, options: Options): Promise<Readab
   return response.body;
 }
 
+/** A protected file. A plain link would not carry the access token. */
+export async function fetchFile(path: string): Promise<{ blob: Blob; name: string }> {
+  const response = await authorized(path, {});
+  if (!response.ok) return parse(response);
+  const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "file";
+  return { blob: await response.blob(), name };
+}
+
 /** A token that has just been accepted by the server, for connections that cannot retry. */
 export async function freshToken(): Promise<string> {
   await api("/auth/me");

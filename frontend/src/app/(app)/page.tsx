@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { CameraState } from "@/components/camera-view";
 import { AuditTable } from "@/components/audit-table";
+import { IncidentTable } from "@/components/incident-table";
 import { HostMeters } from "@/components/host-meters";
 import { Empty, PageHeader, Panel, QueryView, Status } from "@/components/ui/display";
 import { useAllCameras } from "@/hooks/use-cameras";
@@ -11,7 +12,7 @@ import { useSystemStatus } from "@/hooks/use-system-status";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useLive } from "@/store/live";
-import type { AuditEntry, Camera, Page } from "@/types/api";
+import type { AuditEntry, Camera, Incident, Page } from "@/types/api";
 
 const more = "text-[13px] text-info hover:underline";
 
@@ -58,6 +59,20 @@ function Surveillance() {
   );
 }
 
+function OpenIncidents() {
+  const incidents = useQuery({
+    queryKey: ["incidents", "open"],
+    queryFn: () => api<Page<Incident>>("/incidents", { query: { status: "open", page_size: 5 } }),
+  });
+  return (
+    <Panel title="Open incidents" actions={<Link href="/incidents" className={more}>{incidents.data && incidents.data.total > 5 ? `See all ${incidents.data.total}` : "All incidents"}</Link>}>
+      <QueryView query={incidents} rows={2}>
+        {({ items }) => (items.length ? <IncidentTable incidents={items} compact /> : <Empty title="No open incidents" />)}
+      </QueryView>
+    </Panel>
+  );
+}
+
 export default function CommandCenter() {
   const { can } = useMe();
   const status = useSystemStatus(can("system.read"));
@@ -84,6 +99,7 @@ export default function CommandCenter() {
       />
       <div className="grid items-start gap-4 xl:grid-cols-[1fr_22rem]">
         <div className="min-w-0 space-y-4">
+          {can("incidents.view") && <OpenIncidents />}
           {can("cameras.view") && <Surveillance />}
           {can("audit.read") && (
             <Panel title="Recent activity" actions={<Link href="/audit" className={more}>Open audit log</Link>}>

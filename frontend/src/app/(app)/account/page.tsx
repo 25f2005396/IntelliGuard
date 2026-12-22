@@ -5,13 +5,15 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Facts, PageHeader, Panel, QueryView } from "@/components/ui/display";
-import { Field, FormError, Input } from "@/components/ui/form";
+import { Field, FormError, Input, Select } from "@/components/ui/form";
 import { useAction } from "@/hooks/use-action";
 import { useMe } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { describeDevice, formatDateTime } from "@/lib/format";
 import { newPassword } from "@/lib/password";
-import type { Session } from "@/types/api";
+import { useNotify } from "@/store/notify";
+import { useToasts } from "@/store/toasts";
+import type { Session, Severity } from "@/types/api";
 
 const schema = z
   .object({ current: z.string().min(1, "Enter your current password"), password: newPassword, repeat: z.string() })
@@ -44,8 +46,50 @@ function PasswordForm() {
   );
 }
 
+function Notifications() {
+  const me = useMe();
+  const { enabled, setEnabled } = useNotify();
+  const show = useToasts((s) => s.show);
+  const email = useAction<Severity | null>({
+    run: (email_alerts_from) => api("/auth/preferences", { method: "PUT", body: { email_alerts_from } }),
+    refresh: ["me"],
+    success: "Email alerts changed",
+  });
+  const supported = typeof window !== "undefined" && "Notification" in window;
+  const blocked = supported && Notification.permission === "denied";
+  const toggle = async (wanted: boolean) => {
+    if (wanted && (await Notification.requestPermission()) !== "granted")
+      return show("This browser blocks notifications from this site. Allow them in the site settings of the browser.", "critical");
+    setEnabled(wanted);
+  };
+  return (
+    <div className="space-y-4 p-4">
+      <label className="flex items-start gap-2.5">
+        <input type="checkbox" checked={enabled && supported && !blocked} disabled={!supported} onChange={(e) => toggle(e.target.checked)} className="mt-0.5 size-4 accent-info" />
+        <span>
+          Notifications in this browser
+          <span className="block text-[13px] text-muted">
+            {supported ? "Shown for new alerts while a tab of this site is open." : "This browser needs a secure (HTTPS) address for notifications."}
+          </span>
+        </span>
+      </label>
+      <Field label="Alerts by email" hint={me.email_available ? `Sent to ${me.user.email}, without pictures.` : "This server is not set up to send email."}>
+        {(p) => (
+          <Select {...p} value={me.email_alerts_from ?? ""} disabled={!me.email_available || email.isPending} onChange={(e) => email.mutate((e.target.value || null) as Severity | null)}>
+            <option value="">Off</option>
+            <option value="critical">Critical only</option>
+            <option value="high">High and critical</option>
+            <option value="medium">Medium and above</option>
+            <option value="low">All alerts</option>
+          </Select>
+        )}
+      </Field>
+    </div>
+  );
+}
+
 export default function AccountPage() {
-  const { user, workspace } = useMe();
+  const { user, workspace, can } = useMe();
   const sessions = useQuery({ queryKey: ["sessions"], queryFn: () => api<Session[]>("/auth/sessions") });
   const end = useAction<string>({
     run: (id) => api(`/auth/sessions/${id}`, { method: "DELETE" }),
@@ -63,6 +107,7 @@ export default function AccountPage() {
               <Facts items={[["Name", user.full_name], ["Username", user.username], ["Email", user.email], ["Role", user.role.name]]} />
             </div>
           </Panel>
+          {can("incidents.view") && <Panel title="Notifications"><Notifications /></Panel>}
           <Panel title="Where you are signed in">
             <QueryView query={sessions} rows={2}>
               {(items) => (

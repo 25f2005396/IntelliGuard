@@ -1,12 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { freshToken } from "@/lib/api";
 import { deliverTracks, onWatchedChange, watchedCameras } from "@/lib/tracks";
+import { SEVERITIES } from "@/lib/security";
 import { useLive } from "@/store/live";
+import { showNotification } from "@/store/notify";
+import { useToasts } from "@/store/toasts";
+import type { Alert } from "@/types/api";
 
 /** Keeps one WebSocket open while signed in and reconnects when it drops. */
 export function useLiveConnection(enabled: boolean) {
   const client = useQueryClient();
+  const router = useRouter();
   useEffect(() => {
     if (!enabled) return;
     const { replace, update, setDetector, interrupt, reset } = useLive.getState();
@@ -14,6 +20,18 @@ export function useLiveConnection(enabled: boolean) {
     let timer: ReturnType<typeof setTimeout>;
     let delay = 1000;
     let left = false;
+
+    // Several events may arrive together. One refresh is enough for all of them.
+    const stale = new Set<string>();
+    let refreshing: ReturnType<typeof setTimeout> | undefined;
+    const refresh = (...keys: string[]) => {
+      keys.forEach((key) => stale.add(key));
+      refreshing ??= setTimeout(() => {
+        refreshing = undefined;
+        stale.forEach((key) => client.invalidateQueries({ queryKey: [key] }));
+        stale.clear();
+      }, 300);
+    };
 
     const watch = (cameraIds: string[]) => {
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ watch: cameraIds }));
@@ -45,12 +63,20 @@ export function useLiveConnection(enabled: boolean) {
         const message = JSON.parse(data);
         if (message.channel === "camera.tracks") return deliverTracks(message.data);
         if (message.channel === "detector.status") return setDetector(message.data);
+        if (message.channel === "events") return refresh("events", "incidents", "evidence");
+        if (message.channel === "incidents") return refresh("incidents", "alerts");
+        if (message.channel === "alerts") {
+          const alert: Alert = message.data;
+          useToasts.getState().show(`${alert.camera_name}: ${alert.message}`, SEVERITIES[alert.severity].tone, `/incidents/${alert.incident_id}`);
+          showNotification(alert, () => router.push(`/incidents/${alert.incident_id}`));
+          return refresh("alerts", "incidents");
+        }
         if (message.channel !== "camera.status") return;
         if (message.type === "snapshot") {
           delay = 1000;
           replace(message.data);
           // Anything may have changed while there was no connection.
-          client.invalidateQueries({ queryKey: ["cameras"] });
+          refresh("cameras", "events", "incidents", "alerts", "evidence");
           return;
         }
         const before = useLive.getState().cameras[message.data.camera_id]?.status;
@@ -64,11 +90,12 @@ export function useLiveConnection(enabled: boolean) {
       left = true;
       onWatchedChange(() => {});
       clearTimeout(timer);
+      clearTimeout(refreshing);
       if (socket) {
         socket.onclose = null;
         socket.close();
       }
       reset();
     };
-  }, [enabled, client]);
+  }, [enabled, client, router]);
 }

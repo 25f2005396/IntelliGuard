@@ -1,11 +1,16 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { SavedShapes } from "@/components/shape-canvas";
 import { Status } from "@/components/ui/display";
+import { useAlertSummary } from "@/hooks/use-alerts";
+import { useRules } from "@/hooks/use-rules";
 import type { RegisterVideo } from "@/hooks/use-video-stream";
 import { useMe } from "@/hooks/use-me";
 import { describeError, STATES } from "@/lib/camera";
 import { cn } from "@/lib/cn";
 import type { FrameHeader } from "@/lib/frames";
+import { SEVERITIES } from "@/lib/security";
 import { countTracks, drawTracks, listenToTracks, Paths, type TrackUpdate } from "@/lib/tracks";
 import { useCameraLive } from "@/store/live";
 import { useOverlay } from "@/store/overlay";
@@ -34,10 +39,14 @@ export function CameraView({ camera, register, interrupted, fill }: {
   const clock = useRef<HTMLSpanElement>(null);
   const [hasPicture, setHasPicture] = useState(false);
   const overlay = useRef<HTMLCanvasElement>(null);
-  const { boxes, paths } = useOverlay();
+  const { boxes, paths, zones: showZones } = useOverlay();
   const [seen, setSeen] = useState("");
   const detects = camera.detection.enabled;
   const online = live.status === "online";
+
+  const rules = useRules(showZones && detects).data;
+  const alerts = useAlertSummary().data?.newest;
+  const alert = alerts?.find((a) => a.camera_id === camera.id); // The most serious one comes first.
 
   useEffect(() => {
     const format = new Intl.DateTimeFormat("en-GB", { timeZone: workspace.timezone, timeStyle: "medium" });
@@ -88,7 +97,7 @@ export function CameraView({ camera, register, interrupted, fill }: {
         : "Waiting for the first picture…";
 
   return (
-    <figure className={cn("flex min-w-0 flex-col overflow-hidden rounded-md border border-line bg-panel", fill && "h-full")}>
+    <figure className={cn("flex min-w-0 flex-col overflow-hidden rounded-md border border-line bg-panel", alert && ["critical", "high"].includes(alert.severity) && "border-high", alert?.severity === "critical" && "border-critical", fill && "h-full")}>
       <div className={cn("relative grid min-h-0 place-items-center overflow-hidden bg-black", fill ? "flex-1" : "aspect-video")}>
         <canvas
           ref={canvas}
@@ -97,12 +106,27 @@ export function CameraView({ camera, register, interrupted, fill }: {
           className={cn("absolute inset-0 size-full object-contain", (!hasPicture || problem) && "opacity-25")}
         />
         <canvas ref={overlay} aria-hidden data-testid="overlay" className={cn("pointer-events-none absolute inset-0 size-full object-contain", problem && "hidden")} />
+        {showZones && detects && rules && !problem && live.width && live.height && (
+          <svg aria-hidden viewBox={`0 0 ${live.width} ${live.height}`} className="pointer-events-none absolute inset-0 size-full">
+            <SavedShapes
+              zones={rules.zones.filter((z) => z.camera_id === camera.id)}
+              boundaries={rules.boundaries.filter((b) => b.camera_id === camera.id)}
+              width={live.width}
+              height={live.height}
+            />
+          </svg>
+        )}
         {problem && <p className="relative max-w-[36ch] px-4 text-center text-[13px]">{problem}</p>}
         <span ref={clock} className={cn("absolute right-2 top-2 rounded-sm bg-black/70 px-1.5 font-mono text-[13px]", (!hasPicture || problem) && "hidden")} />
       </div>
       <figcaption className="flex h-9 items-center justify-between gap-3 px-3 text-[13px]">
         <span className="truncate font-medium text-sm">{camera.name}</span>
         <span className="flex shrink-0 items-center gap-3">
+          {alert && (
+            <Link href={`/incidents/${alert.incident_id}`} title={alert.message} className="hover:underline">
+              <Status tone={SEVERITIES[alert.severity].tone}>{SEVERITIES[alert.severity].label} alert</Status>
+            </Link>
+          )}
           {!problem && seen && <span className="truncate">{seen}</span>}
           {online && live.processed_fps !== null && <span className="text-muted tabular-nums">{live.processed_fps.toFixed(0)} fps</span>}
           <CameraState camera={camera} />

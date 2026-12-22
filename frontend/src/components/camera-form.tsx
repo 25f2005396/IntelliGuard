@@ -8,6 +8,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, FormError, Input, Select } from "@/components/ui/form";
 import { useAction } from "@/hooks/use-action";
 import { useCameraGroups } from "@/hooks/use-cameras";
+import { useSchedules } from "@/hooks/use-rules";
 import { api, ApiError, uploadVideo } from "@/lib/api";
 import { CLASSES, describeError, describeSource } from "@/lib/camera";
 import { formatBytes } from "@/lib/format";
@@ -18,6 +19,7 @@ const schema = z
     name: z.string().trim().min(1, "Enter a name").max(80, "Use at most 80 characters"),
     location: z.string().trim().max(120, "Use at most 120 characters"),
     group_id: z.string(),
+    schedule_id: z.string(),
     max_width: z.string(),
     target_fps: z.coerce.number<string | number>().int().min(1, "Use 1 to 30").max(30, "Use 1 to 30"),
     detect: z.boolean(),
@@ -108,6 +110,7 @@ function VideoUpload({ onUploaded, onBusy, ...props }: {
 /** Adds a camera, or edits one when `camera` is given. Mount it only while it is open. */
 export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose: () => void }) {
   const groups = useCameraGroups();
+  const schedules = useSchedules();
   const [uploading, setUploading] = useState(false);
   const { register, handleSubmit, formState, setError, setValue, control } = useForm<Input_, unknown, Values>({
     resolver: zodResolver(schema),
@@ -115,6 +118,7 @@ export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose
       name: camera?.name ?? "",
       location: camera?.location ?? "",
       group_id: camera?.group?.id ?? "",
+      schedule_id: camera?.schedule_id ?? "",
       max_width: String(camera?.max_width ?? 1280),
       target_fps: camera?.target_fps ?? 10,
       detect: camera?.detection.enabled ?? true,
@@ -143,7 +147,7 @@ export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose
   const save = useAction<Values>({
     run: (v) => {
       const { name, location, target_fps } = v;
-      const body = { name, location, target_fps, group_id: v.group_id || null, max_width: Number(v.max_width), source: toSource(v),
+      const body = { name, location, target_fps, group_id: v.group_id || null, schedule_id: v.schedule_id || null, max_width: Number(v.max_width), source: toSource(v),
         detection: { enabled: v.detect, fps: v.detect_fps, confidence: v.confidence / 100, classes: v.classes.length ? v.classes : ["person"] },
       };
       return camera
@@ -266,6 +270,14 @@ export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose
                   {(p) => <Input {...p} {...register("detect_fps")} type="number" min={1} max={30} />}
                 </Field>
               </div>
+              <Field label="When zones and boundaries apply" hint="Each zone and boundary can also have its own schedule.">
+                {(p) => (
+                  <Select key={schedules.data ? "ready" : "loading"} {...p} {...register("schedule_id")}>
+                    <option value="">Always</option>
+                    {schedules.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </Select>
+                )}
+              </Field>
             </>
           )}
         </fieldset>
