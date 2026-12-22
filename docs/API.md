@@ -7,7 +7,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 - Errors return `{"error": {"code", "message", "details", "request_id"}}`.
 - `401` not signed in, `403` missing permission, `409` conflict, `422` invalid input, `429` rate limited.
 
-## Implemented (Phases 1 to 4)
+## Implemented (Phases 1 to 5)
 
 | Method and path | Requires |
 |---|---|
@@ -34,7 +34,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `GET /surveillance/status`, `GET /surveillance/stream` | `cameras.view` |
 | `POST /surveillance/start`, `/surveillance/stop` | `cameras.control` |
 | `GET /zones?camera_id=`, `/boundaries?camera_id=`, `/schedules` | `cameras.view` |
-| `POST /zones`, `PUT` and `DELETE /zones/{id}`; the same for `/boundaries` and `/schedules` | `zones.manage` |
+| `POST /zones`, `PUT` and `DELETE /zones/{id}`; the same for `/boundaries`, `/activity-rules` and `/schedules` | `zones.manage` |
 | `GET /events`, `/events/{id}` | `incidents.view`; evidence is listed only with `evidence.view` |
 | `GET /alerts`, `/alerts/summary` | `incidents.view` |
 | `POST /alerts/{id}/acknowledge` | `incidents.manage` |
@@ -43,13 +43,18 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `GET /evidence`, `/evidence/{id}`, `/evidence/{id}/content` | `evidence.view` |
 | `GET /evidence/{id}/download`, `PUT /incidents/{id}/keep-evidence` | `evidence.manage` |
 | `PUT /auth/preferences` | Signed in |
+| `GET /activity-rules?camera_id=`, `GET /camera-links` | `cameras.view` |
+| `POST /camera-links`, `PUT` and `DELETE /camera-links/{id}` | `cameras.manage` |
+| `GET /associations`, `/associations/{id}/sequence`, `/associations/{id}/pictures/from` and `/to` | `evidence.view` |
+| `PUT /associations/{id}/review` | `incidents.manage` and `evidence.view` |
+| `GET /identities`, `GET /identity-sightings`, `PUT /identity-sightings/{id}/review` | `identities.view` |
+| `POST /identities`, `PUT` and `DELETE /identities/{id}`, `POST` and `DELETE /identities/{id}/portraits` | `identities.manage` |
 | `GET /health/live`, `/health/ready` (no base path) | Public |
 
 ## Planned
 
 | Phase | Endpoints |
 |---|---|
-| 5 | `/identities` |
 | 6 | `/intelligence/correlations`, `/analytics/anomalies` |
 | 7 | `/intelligence/search`, `/intelligence/incidents/{id}/analysis` |
 | 8 | `/floor-plans`, `/analytics/heatmaps` |
@@ -83,6 +88,9 @@ picture, and `captured_at` equals that of the video frame:
 {"camera_id": "...", "session_id": "...", "captured_at": 1798000000.25,
  "tracks": [{"number": 3, "class_name": "person", "confidence": 0.91, "box": [0.1, 0.2, 0.2, 0.8], "first_seen": 1797999990.1}]}
 ```
+
+A track may also have `pose` (17 joints: x, y, confidence), `activity`, `with_person` (for items) and, only for
+people with `identities.view`, `name`. The channel `associations` announces suggested movements.
 
 Channels `events`, `incidents` and `alerts` say that something changed, and go only to people with
 `incidents.view`. They hold IDs, except `alerts`, which carries the whole alert. After connecting, ask

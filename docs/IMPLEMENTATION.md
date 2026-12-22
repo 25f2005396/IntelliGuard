@@ -64,7 +64,17 @@
 
 ## Phase 5: advanced vision
 
-- [ ] Pose, action recognition, object association, cross-camera candidates, optional face recognition
+- [x] Pose estimation with 17 joints, two model sizes, skeletons on live video and on snapshots
+- [x] Standing, walking, running, sitting and lying, shown live and smoothed over time
+- [x] Rules for falls, running, no movement, unattended and removed items, with evidence clips
+- [~] Sudden movement: works on constructed scenes; experimental, no real footage was available
+- [~] Accuracy of falls: 2 of 2 found and no false alarm on four held-back clips, which is a very small test
+- [x] Laptops and phones as new object types; who is with an item, shown live
+- [x] Cross-camera suggestions with topology, walking time, colours, review and possible way
+- [~] Accuracy of colours: AUROC 0.87 on MOT15 within one camera; between cameras not measured
+- [x] Optional face recognition with consent, encryption, expiry, review and audit
+- [~] Face accuracy: not measured. Tested with two people in one photo
+- Fighting and aggression are not offered on purpose
 
 ## Phase 6: intelligence engine
 

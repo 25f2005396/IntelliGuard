@@ -3,7 +3,7 @@
 Keys are UUIDs. Timestamps are UTC. Tables are migrated in the phase that first uses them, so the
 schema never contains tables without code behind them.
 
-## Migrated (Phases 1 to 4)
+## Migrated (Phases 1 to 5)
 
 | Table | Key columns | Notes |
 |---|---|---|
@@ -30,13 +30,18 @@ schema never contains tables without code behind them.
 | `incidents` | `number` unique, `title`, `status`, `priority`, `priority_reason`, `camera_id`, `assignee_id`, `confirmed_at`, `confirmed_by_id`, `closed_at`, `keep_evidence` | |
 | `alerts` | `incident_id`, `event_id`, `severity`, `message`, `status`, `acknowledged_at`, `acknowledged_by_id`, `resolved_at` | |
 | `incident_activity` | `incident_id`, `kind`, `text`, `author_id`, `author_label` | Notes and every change by a person. Never edited |
+| `activity_rules` | `camera_id`, `name`, `kind`, `seconds`, `min_confidence`, and the same rule columns | `detection_events` refers to it with `activity_rule_id` |
+| `camera_links` | `from_camera_id`, `to_camera_id`, `min_seconds`, `max_seconds`, `both_ways` | Between which cameras movements are suggested |
+| `track_associations` | Camera, session and number of both tracks, `colour_score`, `time_score`, `score`, `status`, `reviewed_by`, picture keys | Unique per pair of tracks. Kept as long as tracks |
+| `authorized_identities` | `name`, `reference`, `consent_note`, `consent_at`, `expires_at`, `is_active`, `created_by_id` | |
+| `face_embeddings` | `identity_id`, `encrypted_numbers`, `model` | Deleted when consent ends. No portrait is kept |
+| `identity_sightings` | `identity_id`, `camera_id`, `session_id`, `track_number`, `seen_at`, `similarity`, `status`, `reviewed_by` | Only for enrolled people |
 | `cameras`, `users` (added) | `schedule_id`; `email_alerts_from` | |
 
 ## Planned
 
 | Phase | Table | Key relationships and columns |
 |---|---|---|
-| 5 | `authorized_identities`, `face_embeddings` | Consent record, encrypted vector, `expires_at` |
 | 6 | `incident_relationships` | `source_event_id`, `target_event_id`, `relation`, `reason`, `score` |
 | 8 | `floor_plans`, `camera_placements` | Image key, position, coverage polygon |
 | 9 | `datasets`, `experiments`, `experiment_results` | Version, split checksums, configuration, seed, metrics |

@@ -1,6 +1,6 @@
 # IntelliGuard X: architecture
 
-Status: Phases 1 to 4 are built. Sections marked **(planned)** are design, not code.
+Status: Phases 1 to 5 are built. Sections marked **(planned)** are design, not code.
 Progress is tracked in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
 ## 1. Target machine
@@ -124,7 +124,9 @@ capture thread -> newest picture -> detector (shared, batched) -> tracker (per c
      -> tracks -> WebSocket and history
          -> zones, boundaries, stays, schedules -> events -> incident -> alert
                                                           -> snapshot and clip
-         -> pose -> action windows             -> detection events   (planned)
+         -> joints (where needed) -> activities, items -> events
+         -> clothing colours (linked cameras) -> suggested movements
+         -> faces (optional, off by default)  -> possible enrolled people
      -> correlation and configurable priority                         (planned)
 ```
 
@@ -217,6 +219,41 @@ Including the confirmation time, an entry is reported about 0.3 to 0.4 s after i
 vision process together used 2.0 to 2.3 GB of memory. A 10 s clip of 960x720 takes about 6 MB, so 100
 events a day need roughly 20 GB for 30 days.
 
+## 8a. Activities, items, movements and faces
+
+- **Joints.** A second shared model estimates 17 body joints, only for cameras where it is switched on or a
+  rule needs it. It loads in the background, so detection goes on meanwhile.
+- **Activities** (`rules/activity.py`). Standing, walking, running, sitting and lying come from the last
+  seconds of movement, never from one picture, and change only after they have lasted. Speeds are in body
+  heights per second, so no camera needs calibration. Pose models often find no joints on someone lying on
+  the floor, so a low and wide outline counts too.
+- **A fall** is a quick drop to a lying position that lasts for a second. Lying down slowly, or lying from the
+  start, is not one. **Fighting is not offered**: movement rules cannot recognise it reliably.
+- **Items** (`rules/items.py`). Bags, laptops and phones are followed by their place, because small things are
+  often missed and get new numbers. An item is with whoever was close for longest. A place that is covered
+  says nothing about the item.
+- **Movements** (`services/association_service.py`). Only between cameras that an administrator linked, and
+  within the walking time. Colours of upper and lower body are compared in memory and forgotten afterwards.
+  Matches are suggestions with a score: nothing is merged, and alerts and priorities ignore them. Two small
+  pictures are kept per suggestion, for as long as tracks.
+- **Faces** (`services/identity_service.py`). Off by default. Someone is enrolled only with recorded consent and
+  an end date. The portrait is read and discarded; the numbers are encrypted. Unknown faces are compared in
+  memory and leave no record. A match shows as "maybe", goes only to people with `identities.view` and
+  raises no alert. When consent ends, the face data is deleted within an hour. The audit log names nobody.
+
+### Measured on this laptop
+
+| What | Result |
+|---|---|
+| Falls, UR Fall Detection clips held back from tuning (2 falls, 2 daily activities) | 2 of 2 found, 0 false alarms. **Four clips are far too few for a rate** |
+| Same clothing colours, MOT15 training footage, 178 people | AUROC 0.87. At the threshold used, 60% of true pairs and 9% of wrong pairs pass |
+| Joints for 1 / 4 / 8 pictures at once (yolo26s-pose) | 18 / 27 / 46 ms, on top of 17 / 24 / 40 ms for detection |
+| One face, on the processor | 48 ms, on its own thread |
+
+The colour figures compare the same camera at different times. Between cameras with other light they will be
+worse. Face accuracy was **not** measured: no labelled faces were available. Running, sudden movement and items
+are tested on constructed scenes only.
+
 ## 9. Correlation and priority (planned)
 
 - Events of several cameras and types join through configurable rules. The rule that joined them is stored
@@ -252,13 +289,16 @@ uncited claims are rejected.
 | 14 | Zones and boundaries are the rules; no separate rule table | Nothing to configure twice | Later rule types may need their own table |
 | 15 | H.264 from Windows first, VP8 as fallback | 15 times faster on real footage, no new package | Two code paths; both are tested |
 | 16 | Migrations switch SQLite foreign keys off and check them afterwards | SQLite changes a table by dropping it, which deleted every row that referred to it | None |
+| 17 | Activities from joints and boxes with rules, not a trained action model | No labelled footage of this site; every result can be explained | Fewer activities; thresholds are general |
+| 18 | YuNet (MIT) and SFace (Apache-2.0) instead of InsightFace | InsightFace weights are for non-commercial research only | Somewhat less accurate on turned faces |
+| 19 | Colour histograms instead of a re-identification network | No extra model, 0.2 ms, easy to explain | Confuses people who dress alike |
 
 ## 12. Risks
 
 | Risk | Impact | Response |
 |---|---|---|
 | Ultralytics YOLO is AGPL-3.0 | Distributing the application or offering it as a service means publishing its source or buying a licence | Accepted for research (22 December 2026). It sits behind one file; RT-DETR and YOLOX (Apache-2.0) are alternatives |
-| InsightFace pretrained weights are for non-commercial research | Blocks commercial face recognition | Module stays optional and isolated; decide in Phase 5 |
+| Face data is sensitive personal data | Legal exposure in most countries | Off by default, consent with an end date, encrypted, deleted on withdrawal |
 | C: is nearly full | Windows, installers and temp files may fail | Scripts keep project files on D:; free space on C: |
 | 6 GB of GPU memory | Detector, pose and embeddings may not fit together | Load lazily, FP16, measure before adding cameras |
 | Action recognition needs labelled data | Weak models give false alarms | Ship only classes with measured results; the rest stay experimental |
