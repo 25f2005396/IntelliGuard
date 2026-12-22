@@ -15,6 +15,7 @@ models/*
 *.mp4
 *.avi
 *.mkv
+*.webm
 
 # Python
 .venv/

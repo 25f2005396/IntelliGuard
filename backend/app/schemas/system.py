@@ -33,12 +33,20 @@ class SettingsOut(BaseModel):
     organization_name: str
     timezone: str
     detection_model: str = DEFAULT_MODEL
+    # Seconds of video before and after an event.
+    evidence_before_seconds: int = 5
+    evidence_after_seconds: int = 5
+    # Events on one camera this close together belong to one incident.
+    incident_window_seconds: int = 120
 
 
 class SettingsIn(ApiInput):
     organization_name: Annotated[str, Field(min_length=1, max_length=80)] | None = None
     timezone: Annotated[str, AfterValidator(_known_timezone)] | None = None
     detection_model: Annotated[str, AfterValidator(_known_model)] | None = None
+    evidence_before_seconds: Annotated[int, Field(ge=0, le=15)] | None = None
+    evidence_after_seconds: Annotated[int, Field(ge=1, le=30)] | None = None
+    incident_window_seconds: Annotated[int, Field(ge=10, le=3600)] | None = None
 
 
 class AuditOut(ApiModel):

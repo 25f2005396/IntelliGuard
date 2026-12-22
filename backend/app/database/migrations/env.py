@@ -13,6 +13,17 @@ if context.is_offline_mode():
         context.run_migrations()
 else:
     with get_engine().connect() as connection:
-        context.configure(connection=connection, **options)
-        with context.begin_transaction():
-            context.run_migrations()
+        sqlite = connection.connection.driver_connection if get_settings().is_sqlite else None
+        if sqlite:
+            # SQLite changes a table by copying and dropping it. With foreign keys on, dropping
+            # cameras or users would silently delete every row that refers to them.
+            sqlite.execute("PRAGMA foreign_keys=OFF")
+        try:
+            context.configure(connection=connection, **options)
+            with context.begin_transaction():
+                context.run_migrations()
+            if sqlite and (broken := sqlite.execute("PRAGMA foreign_key_check").fetchall()):
+                raise RuntimeError(f"Broken references after the migration: {broken[:5]}")
+        finally:
+            if sqlite:
+                sqlite.execute("PRAGMA foreign_keys=ON")

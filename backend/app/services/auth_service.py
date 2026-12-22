@@ -169,13 +169,12 @@ def authenticate(db: Session, access_token: str) -> UserSession:
     return session
 
 
-def session_has_permission(db: Session, session_id: uuid.UUID, permission: str) -> bool:
+def session_permissions(db: Session, session_id: uuid.UUID) -> frozenset[str]:
+    """What the session may do now. Empty when it has ended."""
     session = db.get(UserSession, session_id)
-    return (
-        session is not None
-        and is_usable(session, utcnow())
-        and permission in session.user.role.permission_keys
-    )
+    if session is None or not is_usable(session, utcnow()):
+        return frozenset()
+    return frozenset(session.user.role.permission_keys)
 
 
 def is_usable(session: UserSession, now: datetime) -> bool:

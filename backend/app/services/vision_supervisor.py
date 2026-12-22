@@ -29,6 +29,7 @@ StatusCallback = Callable[[CameraStatus, bool], None]
 FrameCallback = Callable[[dict[str, Any], bytes], None]
 TracksCallback = Callable[[dict[str, Any]], None]
 DetectorCallback = Callable[[DetectorStatus], None]
+EvidenceCallback = Callable[[dict[str, Any]], None]
 
 
 class VisionSupervisor:
@@ -40,7 +41,9 @@ class VisionSupervisor:
         first_backoff: float = 1.0,
         on_tracks: TracksCallback = lambda _: None,
         on_detector: DetectorCallback = lambda _: None,
+        on_evidence: EvidenceCallback = lambda _: None,
     ) -> None:
+        self._on_evidence = on_evidence
         self._on_tracks = on_tracks
         self._on_detector = on_detector
         self._on_status = on_status
@@ -62,6 +65,7 @@ class VisionSupervisor:
         self.restarts = 0
         self.detector = DetectorStatus()
         self._detector_config: dict[str, Any] | None = None
+        self._buffer_config: dict[str, Any] | None = None
 
     # Commands
 
@@ -70,6 +74,17 @@ class VisionSupervisor:
             if config != self._detector_config:
                 self._detector_config = config
                 self._send({"op": "detector", "config": config})
+
+    def set_buffer(self, config: dict[str, Any]) -> None:
+        """Which cameras keep their last seconds in memory for evidence."""
+        with self._lock:
+            if config != self._buffer_config:
+                self._buffer_config = config
+                self._send({"op": "buffer", "config": config})
+
+    def capture(self, request: dict[str, Any]) -> None:
+        """Ask for a snapshot and a clip. The answers arrive as evidence messages."""
+        self._send({"op": "capture", "request": request})
 
     def start_camera(
         self,
@@ -200,6 +215,8 @@ class VisionSupervisor:
         threading.Thread(target=self._watch_over, args=(process,), daemon=True).start()
         if self._detector_config:
             self._send({"op": "detector", "config": self._detector_config})
+        if self._buffer_config:
+            self._send({"op": "buffer", "config": self._buffer_config})
         for camera_id in self._configs:
             self._send_start(camera_id)
 
@@ -242,6 +259,8 @@ class VisionSupervisor:
                 future.set_result((header, payload))
         elif kind == "detector":
             self._set_detector_status(DetectorStatus(**header))
+        elif kind == "evidence":
+            self._on_evidence(header)
         elif kind in ("frame", "status", "tracks"):
             with self._lock:
                 config = self._configs.get(header["camera_id"])

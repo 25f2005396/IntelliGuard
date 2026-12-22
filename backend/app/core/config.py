@@ -32,8 +32,21 @@ class Settings(BaseSettings):
     health_retention_days: int = Field(7, ge=1)
     # Tracks show where people moved, so they are not kept longer than needed.
     track_retention_days: int = Field(7, ge=1)
+    # Pictures of people are removed much sooner than the text records about events.
+    evidence_retention_days: int = Field(30, ge=1)
+    event_retention_days: int = Field(180, ge=1)
     models_dir: Path = REPO_DIR / "models"
     detection_device: Literal["auto", "cuda", "cpu"] = "auto"
+
+    # Alerts by email are off until a server is set.
+    smtp_host: str = ""
+    smtp_port: int = Field(587, ge=1, le=65535)
+    smtp_security: Literal["starttls", "tls", "none"] = "starttls"
+    smtp_username: str = ""
+    smtp_password: SecretStr | None = None
+    smtp_from: str = "IntelliGuard X <intelliguard@localhost>"
+    # Where people open the application, for links in emails.
+    public_url: str = "http://localhost:3000"
 
     access_token_minutes: int = Field(15, ge=1, le=60)
     refresh_token_days: int = Field(7, ge=1, le=90)

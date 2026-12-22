@@ -34,6 +34,7 @@ def update_settings(
         detection_service.require_installed(data.detection_model)
     result = settings_service.update(db, actor, data)
     runtime.supervisor.set_detector(detection_service.detector_config(db))
+    runtime.security.reload()
     return result
 
 

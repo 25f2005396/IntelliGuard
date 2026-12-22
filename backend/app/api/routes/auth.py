@@ -15,6 +15,7 @@ from app.schemas.identity import (
     UserOut,
     Workspace,
 )
+from app.schemas.security import EmailPreferenceIn
 from app.services import auth_service, settings_service
 from app.services.auth_service import IssuedTokens
 
@@ -68,7 +69,15 @@ def me(actor: CurrentActor, db: Db) -> MeOut:
         user=UserOut.model_validate(actor.user),
         permissions=sorted(actor.permissions),
         workspace=Workspace(**settings_service.get_all(db).model_dump()),
+        email_alerts_from=actor.user.email_alerts_from,
+        email_available=bool(get_settings().smtp_host),
     )
+
+
+@router.put("/preferences", status_code=204)
+def set_preferences(data: EmailPreferenceIn, actor: CurrentActor, db: Db) -> None:
+    actor.user.email_alerts_from = data.email_alerts_from
+    db.commit()
 
 
 @router.post("/change-password", status_code=204, dependencies=[Limited])

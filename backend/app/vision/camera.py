@@ -39,6 +39,10 @@ class DetectionQueue(Protocol):
     ) -> None: ...
 
 
+class PictureBuffer(Protocol):
+    def add(self, camera_id: str, frame: np.ndarray, captured_at: float) -> None: ...
+
+
 @dataclass(frozen=True)
 class DetectionConfig:
     fps: int
@@ -184,6 +188,7 @@ class CameraWorker(threading.Thread):
         predecessor: threading.Thread | None = None,
         first_backoff: float = 1.0,
         detector: DetectionQueue | None = None,
+        recorder: PictureBuffer | None = None,
     ) -> None:
         super().__init__(name=f"camera-{config.camera_id[:8]}", daemon=True)
         self.config = config
@@ -194,6 +199,7 @@ class CameraWorker(threading.Thread):
         self._first_backoff = first_backoff
         self._stopping = threading.Event()
         self._sequence = 0
+        self._recorder = recorder
         self._tracking = (
             _Tracking(config, config.detection, detector, outbox)
             if detector and config.detection
@@ -312,6 +318,8 @@ class CameraWorker(threading.Thread):
         frame = fit_width(frame, self.config.max_width)
         if self._tracking:
             self._tracking.offer(frame, captured_at)
+            if self._recorder:
+                self._recorder.add(self.config.camera_id, frame, captured_at)
         self.latest = frame
         self._sequence += 1
         for variant in self.watched:

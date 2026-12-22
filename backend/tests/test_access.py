@@ -35,6 +35,35 @@ MATRIX = [
     ("POST", "/surveillance/start", CONTROL),
     ("POST", "/surveillance/stop", CONTROL),
     ("GET", "/surveillance/stream", EVERYONE),
+    ("GET", "/zones", EVERYONE),
+    ("POST", "/zones", {"security_admin"}),
+    ("PUT", f"/zones/{ANY}", {"security_admin"}),
+    ("DELETE", f"/zones/{ANY}", {"security_admin"}),
+    ("GET", "/boundaries", EVERYONE),
+    ("POST", "/boundaries", {"security_admin"}),
+    ("PUT", f"/boundaries/{ANY}", {"security_admin"}),
+    ("DELETE", f"/boundaries/{ANY}", {"security_admin"}),
+    ("GET", "/schedules", EVERYONE),
+    ("POST", "/schedules", {"security_admin"}),
+    ("PUT", f"/schedules/{ANY}", {"security_admin"}),
+    ("DELETE", f"/schedules/{ANY}", {"security_admin"}),
+    ("GET", "/events", EVERYONE),
+    ("GET", f"/events/{ANY}", EVERYONE),
+    ("GET", "/alerts", EVERYONE),
+    ("GET", "/alerts/summary", EVERYONE),
+    ("POST", f"/alerts/{ANY}/acknowledge", CONTROL),
+    ("GET", "/incidents", EVERYONE),
+    ("GET", "/incidents/assignees", CONTROL),
+    ("GET", f"/incidents/{ANY}", EVERYONE),
+    ("PATCH", f"/incidents/{ANY}/status", CONTROL),
+    ("POST", f"/incidents/{ANY}/notes", CONTROL),
+    ("PUT", f"/incidents/{ANY}/assignee", CONTROL),
+    ("POST", f"/incidents/{ANY}/confirm", CONTROL),
+    ("PUT", f"/incidents/{ANY}/keep-evidence", {"security_admin"}),
+    ("GET", "/evidence", CONTROL),
+    ("GET", f"/evidence/{ANY}", CONTROL),
+    ("GET", f"/evidence/{ANY}/content", CONTROL),
+    ("GET", f"/evidence/{ANY}/download", {"security_admin"}),
     ("GET", "/users", {"security_admin"}),
     ("GET", f"/users/{ANY}", {"security_admin"}),
     ("POST", "/users", set()),
@@ -156,7 +185,8 @@ def test_last_super_admin_is_protected(app, admin, make_user):
 def test_no_escalation_through_delegated_permissions(admin, make_user):
     delegate = make_user("security_admin", "dana")
     make_user("viewer", "vera")
-    grants = ["cameras.view", "users.read", "users.manage", "roles.manage", "system.read"]
+    grants = ["cameras.view", "incidents.view", "users.read", "users.manage"]
+    grants += ["roles.manage", "system.read"]
     path = f"/roles/{role_id(admin, 'security_admin')}/permissions"
     assert admin("PUT", path, json={"permissions": grants}).status_code == 200
 
@@ -195,9 +225,9 @@ def test_routes_are_synchronous(client):
     """Database calls block, so an async endpoint would stall the event loop."""
     import inspect
 
-    from app.api.routes import auth, cameras, system, users
+    from app.api.routes import auth, cameras, incidents, rules, system, users
 
-    for module in (auth, users, cameras, system):
+    for module in (auth, users, cameras, incidents, rules, system):
         for route in module.router.routes:
             assert isinstance(route, APIRoute)
             if (

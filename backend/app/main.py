@@ -22,7 +22,7 @@ from starlette.exceptions import HTTPException
 
 from app import __version__
 from app.api.deps import Db
-from app.api.routes import auth, cameras, realtime, system, users
+from app.api.routes import auth, cameras, incidents, realtime, rules, system, users
 from app.core.config import BACKEND_DIR, get_settings
 from app.core.errors import AppError
 from app.core.logging import RequestContextMiddleware, configure_logging, request_id_var
@@ -30,6 +30,7 @@ from app.database.session import get_engine, new_session
 from app.services import (
     camera_service,
     detection_service,
+    evidence_service,
     system_service,
     tracking_service,
     user_service,
@@ -57,8 +58,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         user_service.sync_permissions(db)
         video_service.clean_up(db)
         tracking_service.close_interrupted(db)
+        evidence_service.clean_up(db)
         app.state.runtime = runtime = Runtime(asyncio.get_running_loop())
         runtime.supervisor.set_detector(detection_service.detector_config(db))
+        runtime.security.reload()
         camera_service.resume_enabled(db, runtime.supervisor)
     logger.info("started", extra={"fields": {"version": __version__}})
     yield
@@ -126,7 +129,7 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
 
     v1 = APIRouter(prefix="/api/v1")
-    for module in (auth, users, cameras, realtime, system):
+    for module in (auth, users, cameras, rules, incidents, realtime, system):
         v1.include_router(module.router)
     app.include_router(v1)
 

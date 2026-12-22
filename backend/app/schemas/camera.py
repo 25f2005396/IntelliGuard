@@ -81,6 +81,8 @@ class CameraCreateIn(ApiInput):
     max_width: Literal[640, 960, 1280, 1920] = 1280
     target_fps: int = Field(10, ge=1, le=30)
     detection: DetectionOptions = DetectionOptions()
+    # When the rules of this camera apply. None means always.
+    schedule_id: uuid.UUID | None = None
     source: SourceIn
 
 
@@ -146,6 +148,7 @@ class CameraOut(ApiModel):
     max_width: int
     target_fps: int
     detection: DetectionOptions
+    schedule_id: uuid.UUID | None
     is_enabled: bool
     last_connected_at: datetime | None
     live: CameraStatus

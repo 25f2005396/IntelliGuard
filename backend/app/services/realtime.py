@@ -9,6 +9,7 @@ from collections import Counter, deque
 from collections.abc import AsyncIterator, Callable, Iterable
 from typing import Any
 
+from app.core.permissions import Perm
 from app.database.base import utcnow
 
 logger = logging.getLogger("intelliguard.realtime")
@@ -24,7 +25,8 @@ class Client:
 
     MAX_WAITING = 200
 
-    def __init__(self) -> None:
+    def __init__(self, permissions: frozenset[str]) -> None:
+        self.permissions = permissions
         self._messages: deque[dict[str, Any]] = deque()
         # Only the newest tracks of each camera, so a slow browser skips some and never lags.
         self._tracks: dict[str, dict[str, Any]] = {}
@@ -40,7 +42,7 @@ class Client:
         self._ready.set()
 
     def put_tracks(self, camera_id: str, item: dict[str, Any]) -> None:
-        if camera_id in self.watching:
+        if camera_id in self.watching and Perm.CAMERAS_VIEW in self.permissions:
             self._tracks[camera_id] = item
             self._ready.set()
 
@@ -61,9 +63,9 @@ class MessageHub:
         self._loop = loop
         self._clients: set[Client] = set()
 
-    def publish(self, item: dict[str, Any]) -> None:
-        """Safe to call from any thread, like publish_tracks."""
-        self._call(self._deliver, item)
+    def publish(self, item: dict[str, Any], permission: Perm) -> None:
+        """Send to everyone who has the permission. Safe from any thread, like publish_tracks."""
+        self._call(self._deliver, item, permission)
 
     def publish_tracks(self, camera_id: str, item: dict[str, Any]) -> None:
         self._call(self._deliver_tracks, camera_id, item)
@@ -72,16 +74,17 @@ class MessageHub:
         if not self._loop.is_closed():
             self._loop.call_soon_threadsafe(function, *arguments)
 
-    def _deliver(self, item: dict[str, Any]) -> None:
+    def _deliver(self, item: dict[str, Any], permission: Perm) -> None:
         for client in self._clients:
-            client.put(item)
+            if permission in client.permissions:
+                client.put(item)
 
     def _deliver_tracks(self, camera_id: str, item: dict[str, Any]) -> None:
         for client in self._clients:
             client.put_tracks(camera_id, item)
 
-    def join(self) -> Client:
-        client = Client()
+    def join(self, permissions: frozenset[str]) -> Client:
+        client = Client(permissions)
         self._clients.add(client)
         return client
 

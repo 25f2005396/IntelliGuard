@@ -24,7 +24,7 @@ from app.schemas.camera import (
     WebcamSource,
 )
 from app.schemas.common import PageParams
-from app.services import audit_service, video_service
+from app.services import audit_service, rule_service, video_service
 from app.services.context import Actor
 from app.services.vision_supervisor import VisionSupervisor
 from app.vision.classes import CLASSES
@@ -312,6 +312,9 @@ def _apply_details(db: Session, camera: Camera, data: CameraCreateIn) -> None:
     camera.location = data.location
     camera.max_width = data.max_width
     camera.target_fps = data.target_fps
+    camera.schedule_id = (
+        rule_service.require_schedule(db, data.schedule_id).id if data.schedule_id else None
+    )
     camera.detection_enabled = data.detection.enabled
     camera.detection_fps = data.detection.fps
     camera.detection_confidence = data.detection.confidence
@@ -368,6 +371,7 @@ def _snapshot(camera: Camera) -> dict[str, Any]:
         "detection_fps": camera.detection_fps,
         "detection_confidence": camera.detection_confidence,
         "detection_classes": ", ".join(camera.detection_classes),
+        "schedule": str(camera.schedule_id) if camera.schedule_id else None,
         "source": camera.source_label or camera.source_type,
     }
 

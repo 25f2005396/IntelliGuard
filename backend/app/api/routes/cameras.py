@@ -109,12 +109,14 @@ def update_camera(
     camera_id: uuid.UUID, data: CameraUpdateIn, actor: Manager, db: Db, runtime: AppRuntime
 ) -> CameraOut:
     camera = camera_service.update_camera(db, actor, runtime.supervisor, camera_id, data)
+    runtime.security.reload()
     return camera_service.to_out(camera, actor, runtime.supervisor)
 
 
 @router.delete("/cameras/{camera_id}", status_code=204)
 def delete_camera(camera_id: uuid.UUID, actor: Manager, db: Db, runtime: AppRuntime) -> None:
     camera_service.delete_camera(db, actor, runtime.supervisor, camera_id)
+    runtime.security.reload()
 
 
 @router.post("/cameras/{camera_id}/connect")

@@ -91,6 +91,9 @@ class MeOut(BaseModel):
     user: UserOut
     permissions: list[str]
     workspace: Workspace
+    email_alerts_from: str | None
+    # Whether the server is set up to send email at all.
+    email_available: bool
 
 
 class UserCreateIn(ApiInput):

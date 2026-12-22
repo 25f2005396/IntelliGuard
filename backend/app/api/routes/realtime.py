@@ -26,17 +26,22 @@ MAX_STREAM_CAMERAS = 16
 RECHECK_INTERVAL = 10.0
 
 
-def _open(token: str) -> uuid.UUID:
+LIVE = frozenset({Perm.CAMERAS_VIEW, Perm.INCIDENTS_VIEW})
+
+
+def _open(token: str, needs: frozenset[Perm]) -> tuple[uuid.UUID, frozenset[str]]:
+    """Needs at least one of the permissions."""
     with new_session() as db:
         session = auth_service.authenticate(db, token)
-        if Perm.CAMERAS_VIEW not in session.user.role.permission_keys:
+        permissions = frozenset(session.user.role.permission_keys)
+        if not needs & permissions:
             raise Forbidden("Your role does not allow this action.")
-        return session.id
+        return session.id, permissions
 
 
-def _still_allowed(session_id: uuid.UUID) -> bool:
+def _permissions(session_id: uuid.UUID) -> frozenset[str]:
     with new_session() as db:
-        return auth_service.session_has_permission(db, session_id, Perm.CAMERAS_VIEW)
+        return auth_service.session_permissions(db, session_id)
 
 
 @router.get("/surveillance/stream", response_class=StreamingResponse)
@@ -53,7 +58,9 @@ async def stream(
     """
     if credentials is None:
         raise Unauthorized("Sign in to continue.")
-    session_id = await run_in_threadpool(_open, credentials.credentials)
+    session_id, _ = await run_in_threadpool(
+        _open, credentials.credentials, frozenset({Perm.CAMERAS_VIEW})
+    )
     try:
         camera_ids = list(dict.fromkeys(str(uuid.UUID(c)) for c in cameras.split(",") if c))
     except ValueError as error:
@@ -70,7 +77,7 @@ async def stream(
             async for frame in frames:
                 if time.monotonic() - checked_at > RECHECK_INTERVAL:
                     checked_at = time.monotonic()
-                    if not await run_in_threadpool(_still_allowed, session_id):
+                    if Perm.CAMERAS_VIEW not in await run_in_threadpool(_permissions, session_id):
                         return
                 yield protocol.encode(*frame) if frame else protocol.encode({"type": "ping"})
         finally:
@@ -95,26 +102,29 @@ async def websocket(socket: WebSocket) -> None:
     await socket.accept()
     try:
         first = await asyncio.wait_for(socket.receive_json(), 5)
-        session_id = await run_in_threadpool(_open, str(first["token"]))
+        session_id, permissions = await run_in_threadpool(_open, str(first["token"]), LIVE)
     except WebSocketDisconnect:
         return
     except AppError, KeyError, TypeError, ValueError, TimeoutError:
         await socket.close(4401)
         return
 
-    client = runtime.messages.join()
+    client = runtime.messages.join(permissions)
     gone = asyncio.create_task(_read_choices(socket, client))
     try:
         # Joined before the snapshot, so no change can fall between the two.
-        statuses = [s.model_dump() for s in runtime.supervisor.statuses()]
+        sees_cameras = Perm.CAMERAS_VIEW in permissions
+        statuses = [s.model_dump() for s in runtime.supervisor.statuses()] if sees_cameras else []
         await socket.send_json(message("camera.status", "snapshot", statuses))
-        detector = runtime.supervisor.detector.model_dump()
-        await socket.send_json(message("detector.status", "update", detector))
+        if sees_cameras:
+            detector = runtime.supervisor.detector.model_dump()
+            await socket.send_json(message("detector.status", "update", detector))
         checked_at = time.monotonic()
         while not gone.done():
             if time.monotonic() - checked_at > RECHECK_INTERVAL:
                 checked_at = time.monotonic()
-                if not await run_in_threadpool(_still_allowed, session_id):
+                client.permissions = await run_in_threadpool(_permissions, session_id)
+                if not LIVE & client.permissions:
                     await socket.close(4401)
                     return
             waiting = asyncio.create_task(client.get())

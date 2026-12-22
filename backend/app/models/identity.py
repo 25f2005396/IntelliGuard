@@ -55,6 +55,8 @@ class User(IdMixin, TimestampMixin, Base):
     failed_login_count: Mapped[int] = mapped_column(default=0)
     locked_until: Mapped[datetime | None]
     last_login_at: Mapped[datetime | None]
+    # Alerts of at least this severity are also sent by email. None means no email.
+    email_alerts_from: Mapped[str | None] = mapped_column(String(16))
 
     role: Mapped[Role] = relationship(lazy="joined", innerjoin=True)
 
