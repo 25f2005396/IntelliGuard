@@ -2,12 +2,13 @@
 
 Adaptive AI surveillance and security intelligence platform, built in tested phases.
 
-**Current state: Phases 1 to 7.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
+**Current state: Phases 1 to 8.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
 tracking of people, vehicles and bags work. Zones, boundaries, stay limits and schedules turn them into
 events with evidence, alerts and incidents. Falls, running, items left behind, possible movements between
 cameras and optional face recognition work too. Related events are correlated into explained, prioritised
 incidents, and unusual movement is found. Records can be searched in
-plain English. Maps and analytics are not built yet.
+plain English. Floor plans show what happens where, and
+heatmaps show how busy places are. Reports and the research lab are not built yet.
 See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for exactly what works.
 
 ## Install
@@ -47,6 +48,8 @@ a throwaway database. The browser tests use Microsoft Edge and ports 3100 and 81
 | Report falls or items left behind | Activities, Add activity rule |
 | Suggest where people went | Movements, Link cameras, with the time it takes to walk |
 | Recognise enrolled people | Enrolled People, with their consent; then switch it on in System Settings and for the camera |
+| See the site on a map | Digital Twin, Add floor plan, Edit layout |
+| See how busy a place is | Movement Analytics |
 | Find something that was recorded | Search, for example "people entering the lab after 10 PM" |
 | Understand an incident | Incident Investigator, or Investigate on the page of the incident |
 | Find unusual movement | Unusual Movement, Set baseline, after a few ordinary days |

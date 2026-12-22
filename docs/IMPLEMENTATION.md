@@ -99,7 +99,13 @@
 
 ## Phase 8: digital twin
 
-- [ ] Floor plans, camera placement, heatmaps
+- [x] Floor plans with a picture, several floors, camera positions, estimated views, areas, links between cameras
+- [x] Live camera states, open incidents and events of the last day on the plan; cameras can be chosen there
+- [x] Heatmaps of time spent, visits and time per visit; use of zones; people at the same time by hour of day;
+      comparison with the period before
+- [x] Totals instead of single tracks, with settings for period length, retention and smallest number of tracks
+- [~] Exact spot of an event on the plan: events appear at the camera or at the area of their zone
+- [ ] 3D view: a possible extension, as the specification says
 
 ## Phase 9: research lab
 

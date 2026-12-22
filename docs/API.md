@@ -7,7 +7,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 - Errors return `{"error": {"code", "message", "details", "request_id"}}`.
 - `401` not signed in, `403` missing permission, `409` conflict, `422` invalid input, `429` rate limited.
 
-## Implemented (Phases 1 to 7)
+## Implemented (Phases 1 to 8)
 
 | Method and path | Requires |
 |---|---|
@@ -51,6 +51,9 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `POST /identities`, `PUT` and `DELETE /identities/{id}`, `POST` and `DELETE /identities/{id}/portraits` | `identities.manage` |
 | `POST /incidents`, `PUT /incidents/{id}/priority` (null returns to the calculated one) | `incidents.manage` |
 | `GET /intelligence/correlations?incident_id=`, `GET /correlation-rules` | `incidents.view` |
+| `GET /floor-plans`, `GET /floor-plans/{id}/picture`, `GET /floor-plans/{id}/state` | `cameras.view`; state needs `incidents.view` |
+| `POST /floor-plans`, `PUT`, `DELETE /floor-plans/{id}`, `PUT /floor-plans/{id}/layout`, `PUT /floor-plans/{id}/picture` with a PNG or JPEG as body | `cameras.manage` |
+| `GET /analytics/heatmaps` with `camera_id`, `since`, `until`, `subject`, `compare` | `analytics.view` |
 | `POST /intelligence/search` with `text`, or `filters` from an earlier answer; `GET /intelligence/incidents/{id}/analysis` | `incidents.view`; evidence only with `evidence.view` |
 | `POST /correlation-rules`, `PUT` and `DELETE /correlation-rules/{id}` | `zones.manage` |
 | `GET /analytics/anomalies` | `incidents.view` |
@@ -63,7 +66,6 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 
 | Phase | Endpoints |
 |---|---|
-| 8 | `/floor-plans`, `/analytics/heatmaps` |
 | 9 | `/datasets`, `/experiments` |
 | 10 | `/analytics/overview`, `/analytics/events`, `/analytics/cameras`, `/reports` |
 

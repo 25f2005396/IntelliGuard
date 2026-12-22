@@ -317,7 +317,36 @@ measured share for each camera and what people judged.
 
 At most 50,000 records are looked through for one question; the page says so when that happens.
 
-## 11. Decisions
+## 11. Digital twin and movement analytics
+
+- **Floor plans** (`services/floor_service.py`). A PNG or JPEG is checked by its header, unpacked and drawn anew
+  as a PNG of at most 3000 pixels a side, so metadata and anything hidden in the file are dropped. SVG and PDF
+  are refused. The file lies in `storage/floor-plans`, the database holds only its key.
+- A plan holds camera positions with an **estimated** view, and areas. An area can belong to a zone; events of
+  that zone then appear at the area, all others at their camera. Positions inside a camera picture are not
+  projected onto the plan, because that needs a measured calibration of each camera.
+- The state on the map comes from the live connection (cameras) and from a request every 15 seconds and on
+  every incident message (incidents, events).
+- **Movement totals** (`rules/occupancy.py`, `services/movement_service.py`). Every five minutes, finished half
+  hours are added up per camera: seconds and visits per cell of a 32 x 18 grid, people at the same time,
+  use of each zone, and how long the camera was watching. Averages divide by the time watched, so an
+  interruption does not look like an empty room. The current period is added up when asked for.
+- Tracks are removed after 7 days, totals after 90. Totals hold no track numbers. With fewer than 5 tracks no
+  heatmap is returned, because it would show the ways of single people. Lengths and limits are settings.
+- Periods of 30 minutes fit all timezones with offsets of whole or half hours. For the few with quarters (such
+  as Nepal), set `IG_ANALYTICS_MINUTES=15`.
+- "Change from before" compares shares of all time spent, so a busier day is not mistaken for a change of place.
+- A 3D view is not built. Positions, direction, view and reach are stored in a way that could feed one.
+
+### Measured on this laptop with simulated tracks, one new person a minute
+
+| What | Result |
+|---|---|
+| Adding up one half hour | 8 ms |
+| Heatmap of 1, 7, 30, 90 days | 39, 59, 324, 456 ms |
+| Size of one stored half hour | about 3.5 KB |
+
+## 12. Decisions
 
 | # | Decision | Why | Trade-off |
 |---|---|---|---|
@@ -343,8 +372,10 @@ At most 50,000 records are looked through for one question; the page says so whe
 | 20 | Nearest neighbours instead of an Isolation Forest for unusual movement | Found movement that differs in one way only, which the forest missed; no randomness | Keeps the numbers of up to 5000 tracks |
 | 21 | Links between events carry a reason, not a score | They follow from rules, so a probability would be invented | None |
 | 22 | Fixed rules instead of a language model for search and analysis | Works offline, always the same answer, cannot invent anything | Understands only the phrases it knows; English only |
+| 23 | Movement is kept as totals per half hour | Long comparisons without long histories of people | Questions about single ways can be answered only for 7 days |
+| 24 | Areas are linked to zones by hand | Needs no calibration of cameras | The map shows the area of an event, not the exact spot |
 
-## 12. Risks
+## 13. Risks
 
 | Risk | Impact | Response |
 |---|---|---|
@@ -358,7 +389,7 @@ At most 50,000 records are looked through for one question; the page says so whe
 | Surveillance law and consent | Legal exposure | Retention limits, audit trail, no demographic or emotion inference |
 | SQLite allows one writer | Contention from many cameras | Batch observation writes; PostgreSQL for larger sites |
 
-## 13. Conventions
+## 14. Conventions
 
 - Python: Ruff for lint and format, type hints, 100 columns. TypeScript: strict mode, ESLint.
 - Every schema change is an Alembic migration that also downgrades. A test fails if models and

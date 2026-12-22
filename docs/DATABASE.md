@@ -3,7 +3,7 @@
 Keys are UUIDs. Timestamps are UTC. Tables are migrated in the phase that first uses them, so the
 schema never contains tables without code behind them.
 
-## Migrated (Phases 1 to 6)
+## Migrated (Phases 1 to 8)
 
 | Table | Key columns | Notes |
 |---|---|---|
@@ -43,12 +43,15 @@ schema never contains tables without code behind them.
 | `anomaly_baselines` | `camera_id`, `covers_from`, `covers_until`, `samples` JSON, `sample_count`, `flagged_rate`, `created_by` | Numbers only. Emptied when a newer one replaces it |
 | `operator_feedback` | `event_id` unique, `camera_id`, `event_type`, `occurred_at`, `verdict`, `note`, `user_id` | `event_id` is null for missed events |
 | `incidents`, `zones`, `tracked_objects` (added) | `priority_score`, `priority_factors` JSON, `priority_set_by`, `opened_by`, `description`; `importance`; `anomaly_score` | Events about a camera have no track |
+| `floor_plans` | `name` unique, `level`, `storage_key`, `width`, `height` | The picture is in the storage folder |
+| `camera_placements` | `floor_plan_id`, `camera_id` unique, `x`, `y`, `direction`, `angle`, `reach` | An estimate drawn by hand |
+| `floor_areas` | `floor_plan_id`, `name`, `kind`, `polygon` JSON, `zone_id` | |
+| `movement_totals` | `camera_id`, `starts_at`, `subject` (unique together), `minutes`, `observed_seconds`, `tracks`, `seconds`, `peak`, `cells` JSON, `zones` JSON | No track numbers. Kept for `IG_ANALYTICS_RETENTION_DAYS` |
 
 ## Planned
 
 | Phase | Table | Key relationships and columns |
 |---|---|---|
-| 8 | `floor_plans`, `camera_placements` | Image key, position, coverage polygon |
 | 9 | `datasets`, `experiments`, `experiment_results` | Version, split checksums, configuration, seed, metrics |
 
 Images and video never enter the database, only a storage key and checksum.
