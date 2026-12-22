@@ -1,0 +1,119 @@
+# Production: PostgreSQL, API, web pages and a proxy with HTTPS. See docs/DEPLOYMENT.md.
+#   docker compose --env-file deploy/.env up -d --build
+# Add `--profile monitoring` for Prometheus and Grafana, and `-f docker-compose.yml
+# -f docker-compose.gpu.yml` for an NVIDIA GPU.
+name: intelliguard
+
+services:
+  database:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: intelliguard
+      POSTGRES_DB: intelliguard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set it in deploy/.env}
+    volumes:
+      - database:/var/lib/postgresql
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U intelliguard"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      IG_ENVIRONMENT: production
+      IG_COOKIE_SECURE: "true"
+      IG_SECRET_KEY: ${IG_SECRET_KEY:?Set it in deploy/.env}
+      IG_CREDENTIAL_KEY: ${IG_CREDENTIAL_KEY:?Set it in deploy/.env}
+      # The password must not contain characters that have a meaning in an address, such as @ or /.
+      IG_DATABASE_URL: postgresql+psycopg://intelliguard:${POSTGRES_PASSWORD}@database:5432/intelliguard
+      IG_PUBLIC_URL: https://${IG_DOMAIN:-localhost}
+      IG_METRICS_TOKEN: ${IG_METRICS_TOKEN:?Set it in deploy/.env}
+      IG_MAX_ACTIVE_CAMERAS: ${IG_MAX_ACTIVE_CAMERAS:-16}
+      IG_SMTP_HOST: ${IG_SMTP_HOST:-}
+      IG_SMTP_PORT: ${IG_SMTP_PORT:-587}
+      IG_SMTP_SECURITY: ${IG_SMTP_SECURITY:-starttls}
+      IG_SMTP_USERNAME: ${IG_SMTP_USERNAME:-}
+      IG_SMTP_PASSWORD: ${IG_SMTP_PASSWORD:-}
+      IG_SMTP_FROM: ${IG_SMTP_FROM:-IntelliGuard X <intelliguard@localhost>}
+    volumes:
+      - files:/data
+    networks: [data, web]
+    stop_grace_period: 30s
+    mem_limit: ${API_MEMORY:-8g}
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    networks: [web]
+    mem_limit: 512m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [api, web]
+    environment:
+      IG_DOMAIN: ${IG_DOMAIN:-localhost}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    networks: [web]
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics:/prometheus
+    secrets: [metrics_token]
+    networks: [web]
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - dashboards:/var/lib/grafana
+    # Only from this computer.
+    ports: ["127.0.0.1:3001:3000"]
+    networks: [web]
+
+networks:
+  # The database cannot be reached from the proxy or the web pages.
+  data:
+  web:
+
+volumes:
+  database:
+  files:
+  certificates:
+  metrics:
+  dashboards:
+
+secrets:
+  metrics_token:
+    environment: IG_METRICS_TOKEN

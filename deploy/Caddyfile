@@ -1,0 +1,21 @@
+# HTTPS with a certificate from Let's Encrypt for a public name, or from Caddy itself for localhost.
+{$IG_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Only the API below /api. Health and metrics stay inside.
+	# Caddy replaces X-Forwarded-For sent by clients, so addresses in the audit log are real.
+	handle /api/* {
+		reverse_proxy api:8000 {
+			# Live video must not wait in a buffer.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+}

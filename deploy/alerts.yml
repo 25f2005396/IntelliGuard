@@ -1,0 +1,21 @@
+# Shown by Prometheus. To be notified, connect an Alertmanager.
+groups:
+  - name: intelliguard
+    rules:
+      - alert: ServerDown
+        expr: up{job="intelliguard"} == 0
+        for: 2m
+      - alert: TaskStopped
+        expr: intelliguard_worker_up == 0
+        for: 1m
+      - alert: CamerasOffline
+        expr: intelliguard_cameras{state="enabled"} - ignoring(state) intelliguard_cameras{state="online"} > 0
+        for: 5m
+      - alert: StorageAlmostFull
+        expr: intelliguard_storage_free_bytes < 5e9
+        for: 5m
+      - alert: AlertsSlow
+        expr: intelliguard_alert_seconds{quantile="0.95"} > 3
+        for: 5m
+      - alert: VisionRestarts
+        expr: increase(intelliguard_vision_restarts_total[15m]) > 2

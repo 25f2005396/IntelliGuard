@@ -1,0 +1,10 @@
+# Gives the API an NVIDIA GPU. Needs the NVIDIA Container Toolkit on the host.
+services:
+  api:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
