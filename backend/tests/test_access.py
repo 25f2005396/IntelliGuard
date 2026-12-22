@@ -13,6 +13,7 @@ PUBLIC = {
     "/api/v1/auth/set-password",
 }
 # (method, path, roles besides super_admin that may call it)
+ADMINS = {"security_admin"}
 EVERYONE = {"security_admin", "security_operator", "viewer"}
 CONTROL = {"security_admin", "security_operator"}
 MATRIX = [
@@ -90,6 +91,15 @@ MATRIX = [
     ("GET", "/intelligence/correlations", EVERYONE),
     ("POST", "/intelligence/search", EVERYONE),
     ("GET", f"/intelligence/incidents/{ANY}/analysis", EVERYONE),
+    ("GET", "/floor-plans", EVERYONE),
+    ("POST", "/floor-plans", ADMINS),
+    ("PUT", f"/floor-plans/{ANY}", ADMINS),
+    ("DELETE", f"/floor-plans/{ANY}", ADMINS),
+    ("PUT", f"/floor-plans/{ANY}/layout", ADMINS),
+    ("PUT", f"/floor-plans/{ANY}/picture", ADMINS),
+    ("GET", f"/floor-plans/{ANY}/picture", EVERYONE),
+    ("GET", f"/floor-plans/{ANY}/state", EVERYONE),
+    ("GET", "/analytics/heatmaps", EVERYONE),
     ("GET", "/correlation-rules", EVERYONE),
     ("POST", "/correlation-rules", {"security_admin"}),
     ("PUT", f"/correlation-rules/{ANY}", {"security_admin"}),
@@ -226,7 +236,7 @@ def test_no_escalation_through_delegated_permissions(admin, make_user):
     delegate = make_user("security_admin", "dana")
     make_user("viewer", "vera")
     grants = ["cameras.view", "incidents.view", "users.read", "users.manage"]
-    grants += ["roles.manage", "system.read"]
+    grants += ["analytics.view", "roles.manage", "system.read"]
     path = f"/roles/{role_id(admin, 'security_admin')}/permissions"
     assert admin("PUT", path, json={"permissions": grants}).status_code == 200
 

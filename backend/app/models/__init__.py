@@ -32,6 +32,7 @@ from app.models.security import (
     Schedule,
     Zone,
 )
+from app.models.site import CameraPlacement, FloorArea, FloorPlan, MovementTotal
 from app.models.system import AuditLog, SystemSetting
 from app.models.tracking import TrackedObject, TrackingSession
 
@@ -47,14 +48,18 @@ __all__ = [
     "CameraGroup",
     "CameraHealth",
     "CameraLink",
+    "CameraPlacement",
     "CorrelationRule",
     "DetectionEvent",
     "Evidence",
     "FaceEmbedding",
+    "FloorArea",
+    "FloorPlan",
     "IdentitySighting",
     "Incident",
     "IncidentActivity",
     "IncidentRelationship",
+    "MovementTotal",
     "OperatorFeedback",
     "PasswordToken",
     "Permission",

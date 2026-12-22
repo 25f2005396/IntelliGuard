@@ -30,6 +30,7 @@ from app.api.routes import (
     people,
     realtime,
     rules,
+    site,
     system,
     users,
 )
@@ -139,7 +140,18 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
 
     v1 = APIRouter(prefix="/api/v1")
-    for module in (auth, users, cameras, rules, people, incidents, intelligence, realtime, system):
+    for module in (
+        auth,
+        users,
+        cameras,
+        site,
+        rules,
+        people,
+        incidents,
+        intelligence,
+        realtime,
+        system,
+    ):
         v1.include_router(module.router)
     app.include_router(v1)
 

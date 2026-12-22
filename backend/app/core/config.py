@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     health_retention_days: int = Field(7, ge=1)
     # Tracks show where people moved, so they are not kept longer than needed.
     track_retention_days: int = Field(7, ge=1)
+    # Movement is added up over periods of this length. The totals are kept longer than the tracks.
+    analytics_minutes: Literal[15, 30, 60] = 30
+    analytics_retention_days: int = Field(90, ge=1)
+    # With fewer tracks than this, a heatmap would show the ways of single people.
+    analytics_min_tracks: int = Field(5, ge=1)
     # Pictures of people are removed much sooner than the text records about events.
     evidence_retention_days: int = Field(30, ge=1)
     event_retention_days: int = Field(180, ge=1)

@@ -17,6 +17,7 @@ class Perm(StrEnum):
     EVIDENCE_MANAGE = "evidence.manage"
     IDENTITIES_VIEW = "identities.view"
     IDENTITIES_MANAGE = "identities.manage"
+    ANALYTICS_VIEW = "analytics.view"
     USERS_READ = "users.read"
     USERS_MANAGE = "users.manage"
     ROLES_MANAGE = "roles.manage"
@@ -37,6 +38,7 @@ DESCRIPTIONS: dict[Perm, str] = {
     Perm.EVIDENCE_MANAGE: "Download evidence and exempt it from automatic removal",
     Perm.IDENTITIES_VIEW: "View enrolled people and where they may have been seen",
     Perm.IDENTITIES_MANAGE: "Enrol people with their consent, and remove them",
+    Perm.ANALYTICS_VIEW: "View statistics about events and movement",
     Perm.USERS_READ: "View user accounts and roles",
     Perm.USERS_MANAGE: "Create, edit and deactivate user accounts",
     Perm.ROLES_MANAGE: "Change what each role can do",
@@ -70,6 +72,7 @@ SYSTEM_ROLES: dict[str, tuple[str, str, frozenset[Perm]]] = {
                 Perm.EVIDENCE_MANAGE,
                 Perm.IDENTITIES_VIEW,
                 Perm.IDENTITIES_MANAGE,
+                Perm.ANALYTICS_VIEW,
                 Perm.USERS_READ,
                 Perm.SETTINGS_READ,
                 Perm.AUDIT_READ,
@@ -87,6 +90,7 @@ SYSTEM_ROLES: dict[str, tuple[str, str, frozenset[Perm]]] = {
                 Perm.INCIDENTS_VIEW,
                 Perm.INCIDENTS_MANAGE,
                 Perm.EVIDENCE_VIEW,
+                Perm.ANALYTICS_VIEW,
                 Perm.SYSTEM_READ,
             }
         ),
@@ -94,6 +98,6 @@ SYSTEM_ROLES: dict[str, tuple[str, str, frozenset[Perm]]] = {
     "viewer": (
         "Viewer",
         "Read-only access to permitted information.",
-        frozenset({Perm.CAMERAS_VIEW, Perm.INCIDENTS_VIEW, Perm.SYSTEM_READ}),
+        frozenset({Perm.CAMERAS_VIEW, Perm.INCIDENTS_VIEW, Perm.ANALYTICS_VIEW, Perm.SYSTEM_READ}),
     ),
 }

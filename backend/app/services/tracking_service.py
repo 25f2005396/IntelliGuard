@@ -17,10 +17,12 @@ from app.database.base import utcnow
 from app.database.session import new_session
 from app.models import TrackedObject, TrackingSession
 from app.schemas.common import PageParams
+from app.services import movement_service
 
 logger = logging.getLogger("intelliguard.tracking")
 WRITE_INTERVAL = 2.0
 PURGE_INTERVAL = 3600.0
+TOTALS_INTERVAL = 300.0
 MAX_PATH = 300
 
 
@@ -93,6 +95,7 @@ class TrackRecorder:
         self._writing = threading.Lock()
         self._closing = threading.Event()
         self._purged_at = -PURGE_INTERVAL
+        self._added_up_at = time.monotonic()
         self._thread = threading.Thread(target=self._run, name="tracks", daemon=True)
         self._thread.start()
 
@@ -157,14 +160,26 @@ class TrackRecorder:
     def _run(self) -> None:
         while not self._closing.wait(WRITE_INTERVAL):
             self.flush()
+            if time.monotonic() - self._added_up_at >= TOTALS_INTERVAL:
+                self._added_up_at = time.monotonic()
+                self._add_up()
             if time.monotonic() - self._purged_at >= PURGE_INTERVAL:
                 self._purged_at = time.monotonic()
+                self._add_up()  # Before the tracks it needs are gone.
                 try:
                     with new_session() as db:
                         purge(db)
                 except Exception:
                     logger.exception("old tracks could not be removed")
         self.flush()
+
+    @staticmethod
+    def _add_up() -> None:
+        try:
+            with new_session() as db:
+                movement_service.store_finished(db)
+        except Exception:
+            logger.exception("movement could not be added up")
 
     def _write(self, session: _Session) -> None:
         with self._lock:
