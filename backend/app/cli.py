@@ -16,7 +16,7 @@ from app.models import Role, User
 from app.schemas.identity import Email, FullName, NewPassword, Username
 from app.services import audit_service, auth_service, user_service
 from app.services.context import RequestInfo
-from app.vision.models import DEFAULT_MODEL, MODELS, download
+from app.vision.models import ALL_MODELS, DEFAULT_MODEL, download
 
 
 def create_admin(username: str, email: str, full_name: str, password: str) -> User:
@@ -60,11 +60,11 @@ def main() -> int:
     admin.add_argument(
         "--password-stdin", action="store_true", help="read the password from standard input"
     )
-    fetch = commands.add_parser("download-model", help="download a detection model")
-    fetch.add_argument("name", nargs="?", default=DEFAULT_MODEL, choices=[*MODELS, "all"])
+    fetch = commands.add_parser("download-model", help="download a model file")
+    fetch.add_argument("name", nargs="?", default=DEFAULT_MODEL, choices=[*ALL_MODELS, "all"])
     args = parser.parse_args()
     if args.command == "download-model":
-        for model in MODELS.values() if args.name == "all" else [MODELS[args.name]]:
+        for model in ALL_MODELS.values() if args.name == "all" else [ALL_MODELS[args.name]]:
             print(f"{model.name}: {download(model, get_settings().models_dir)}")
         return 0
 

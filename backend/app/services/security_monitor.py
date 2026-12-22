@@ -19,11 +19,20 @@ from app.core.config import get_settings
 from app.core.permissions import Perm
 from app.database.base import utcnow
 from app.database.session import new_session
-from app.models import Boundary, Camera, DetectionEvent, Zone
+from app.models import ActivityRule, Boundary, Camera, DetectionEvent, Zone
+from app.rules.activity import ActivityRecognizer
+from app.rules.behaviour import ActivityRules
 from app.rules.engine import CameraRules, Ended, Finding
 from app.rules.explain import limitations, summary
+from app.rules.items import ItemTracker
 from app.schemas.security import AlertOut
-from app.services import evidence_service, incident_service, rule_service, settings_service
+from app.services import (
+    detection_service,
+    evidence_service,
+    incident_service,
+    rule_service,
+    settings_service,
+)
 from app.services.email_service import Mailer
 from app.services.realtime import MessageHub, message
 from app.services.vision_supervisor import VisionSupervisor
@@ -35,6 +44,22 @@ PURGE_INTERVAL = 3600.0
 EVIDENCE_TIMEOUT = 300.0
 # Kept beyond the clip itself, to allow for the time detection takes.
 BUFFER_MARGIN = 5.0
+# These have no duration, so nothing ends later.
+MOMENTS = {"boundary_crossing", "sudden_movement", "item_removed"}
+
+
+class _Scene:
+    """What is known about one camera at the moment."""
+
+    def __init__(self) -> None:
+        self.rules = CameraRules()
+        self.activities = ActivityRules()
+        self.recognizer = ActivityRecognizer()
+        self.items = ItemTracker()
+
+    def stop(self) -> list[Ended]:
+        self.recognizer, self.items = ActivityRecognizer(), ItemTracker()
+        return [*self.rules.stop(), *self.activities.stop()]
 
 
 class SecurityMonitor:
@@ -42,7 +67,7 @@ class SecurityMonitor:
         self._messages = messages
         self._supervisor = supervisor
         self.mailer = Mailer()
-        self._rules: dict[str, CameraRules] = {}
+        self._scenes: dict[str, _Scene] = {}
         self._lock = threading.Lock()
         self._reloading = threading.Lock()
         self._before = self._after = self._window = 0
@@ -59,15 +84,16 @@ class SecurityMonitor:
             with new_session() as db:
                 rules = rule_service.active_rules(db)
                 settings = settings_service.get_all(db)
+                analyst = detection_service.analyst_config(db)
             with self._lock:
                 self._before = settings.evidence_before_seconds
                 self._after = settings.evidence_after_seconds
                 self._window = settings.incident_window_seconds
-                for camera_id in self._rules.keys() | rules.keys():
-                    current = self._rules.setdefault(camera_id, CameraRules())
-                    self._handle_ended(current.configure(*rules.get(camera_id, ([], []))))
-                    if camera_id not in rules:
-                        del self._rules[camera_id]
+                for camera_id in self._scenes.keys() | rules.keys():
+                    scene = self._scenes.setdefault(camera_id, _Scene())
+                    zones, boundaries, activities = rules.get(camera_id, ([], [], []))
+                    self._handle_ended(scene.rules.configure(zones, boundaries))
+                    self._handle_ended(scene.activities.configure(activities))
             # Outside the lock: tracks arrive while the supervisor holds its own.
             self._supervisor.set_buffer(
                 {
@@ -75,14 +101,20 @@ class SecurityMonitor:
                     "cameras": sorted(rules),
                 }
             )
+            self._supervisor.set_analyst(analyst)
 
     def observe(self, data: dict[str, Any], model: str) -> None:
-        camera_id = data["camera_id"]
+        """Also adds to each track what the person is doing and who is with an item."""
+        camera_id, session_id, at = data["camera_id"], data["session_id"], data["captured_at"]
+        tracks, size = data["tracks"], data["size"]
         with self._lock:
-            rules = self._rules.get(camera_id)
-            if rules is None:
-                return
-            results = rules.observe(data["session_id"], data["captured_at"], data["tracks"])
+            scene = self._scenes.setdefault(camera_id, _Scene())
+            scene.recognizer.annotate(session_id, at, tracks, size)
+            scene.items.observe(session_id, at, tracks, size)
+            results = [
+                *scene.rules.observe(session_id, at, tracks),
+                *scene.activities.observe(session_id, at, tracks, scene.items),
+            ]
             findings = [r for r in results if isinstance(r, Finding)]
             for finding in findings:
                 self._queue.put(lambda f=finding: self._save_finding(camera_id, f, model))
@@ -104,8 +136,8 @@ class SecurityMonitor:
 
     def camera_stopped(self, camera_id: str) -> None:
         with self._lock:
-            if rules := self._rules.get(camera_id):
-                self._handle_ended(rules.stop())
+            if scene := self._scenes.get(camera_id):
+                self._handle_ended(scene.stop())
 
     def evidence_arrived(self, data: dict[str, Any]) -> None:
         self._queue.put(lambda: self._save_evidence(data))
@@ -122,8 +154,8 @@ class SecurityMonitor:
 
     def close(self) -> None:
         with self._lock:
-            for rules in self._rules.values():
-                self._handle_ended(rules.stop())
+            for scene in self._scenes.values():
+                self._handle_ended(scene.stop())
         self._queue.put(None)
         self._thread.join(10)
         self.mailer.close()
@@ -156,7 +188,8 @@ class SecurityMonitor:
         with new_session() as db:
             camera = db.get(Camera, uuid.UUID(camera_id))
             rule = finding.rule
-            # Both may have been removed in the last moments. What was seen still counts.
+            activity_id = db.scalar(select(ActivityRule.id).where(ActivityRule.id == rule.id))
+            # All may have been removed in the last moments. What was seen still counts.
             zone_id = db.scalar(select(Zone.id).where(Zone.id == rule.id))
             boundary_id = db.scalar(select(Boundary.id).where(Boundary.id == rule.id))
             event = DetectionEvent(
@@ -167,6 +200,7 @@ class SecurityMonitor:
                 camera_name=camera.name if camera else "Removed camera",
                 zone_id=zone_id,
                 boundary_id=boundary_id,
+                activity_rule_id=activity_id,
                 rule_name=rule.name,
                 session_id=uuid.UUID(finding.session_id),
                 track_number=finding.track_number,
@@ -182,8 +216,8 @@ class SecurityMonitor:
                 },
                 evidence_status="pending",
             )
-            if finding.type == "boundary_crossing":
-                event.ended_at = event.occurred_at  # A crossing is a moment.
+            if finding.type in MOMENTS:
+                event.ended_at = event.occurred_at
             alert = incident_service.assign_incident(db, event, finding, self._window)
             db.add(event)
             db.flush()
@@ -198,7 +232,9 @@ class SecurityMonitor:
     def _save_end(self, ended: Ended) -> None:
         with new_session() as db:
             events = db.scalars(
-                select(DetectionEvent).where(DetectionEvent.id.in_(ended.finding_ids))
+                select(DetectionEvent).where(
+                    DetectionEvent.id.in_(ended.finding_ids), DetectionEvent.ended_at.is_(None)
+                )
             ).all()
             for event in events:
                 at = datetime.fromtimestamp(ended.at, UTC)

@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 
 from app.vision.sources import Source, SourceError, fit_width, open_source, to_jpeg
-from app.vision.tracker import ByteTracker, Detection
+from app.vision.tracker import ByteTracker, Detection, Track
 
 logger = logging.getLogger("intelliguard.vision")
 
@@ -36,6 +36,14 @@ class DetectionQueue(Protocol):
         frame: np.ndarray,
         captured_at: float,
         deliver: Callable[[list[Detection], float, tuple[int, int]], None],
+        pose: bool = False,
+    ) -> None: ...
+
+
+class CloserLook(Protocol):
+    def wants_pose(self, camera_id: str) -> bool: ...
+    def offer(
+        self, camera_id: str, session_id: str, frame: np.ndarray, tracks: list[Track], at: float
     ) -> None: ...
 
 
@@ -103,7 +111,9 @@ class _Tracking:
         config: DetectionConfig,
         detector: DetectionQueue,
         outbox: Outbox,
+        analyst: CloserLook | None = None,
     ) -> None:
+        self._analyst = analyst
         self._camera = camera
         self._config = config
         self._detector = detector
@@ -135,19 +145,23 @@ class _Tracking:
             """Runs on the detector thread, in the order in which pictures were offered."""
             if tracker is self._tracker:
                 wanted = [d for d in found if d.class_name in self._config.classes]
-                self._send(tracker, session_id, wanted, captured_at, shape)
+                tracks = tracker.update(wanted, captured_at)
+                self._send(tracks, session_id, captured_at, shape)
+                if self._analyst:
+                    self._analyst.offer(
+                        self._camera.camera_id, session_id, frame, tracks, captured_at
+                    )
 
-        self._detector.submit(self._camera.camera_id, frame, captured_at, deliver)
+        pose = bool(self._analyst and self._analyst.wants_pose(self._camera.camera_id))
+        self._detector.submit(self._camera.camera_id, frame, captured_at, deliver, pose)
 
     def _send(
         self,
-        tracker: ByteTracker,
+        tracks: list[Track],
         session_id: str,
-        found: list[Detection],
         captured_at: float,
         shape: tuple[int, int],
     ) -> None:
-        tracks = tracker.update(found, captured_at)
         size = np.array([shape[1], shape[0]] * 2)
         self._rate.tick(time.monotonic())
         delay = (time.time() - captured_at) * 1000
@@ -159,6 +173,7 @@ class _Tracking:
                 "run_id": self._camera.run_id,
                 "session_id": session_id,
                 "captured_at": captured_at,
+                "size": [shape[1], shape[0]],
                 "tracks": [
                     {
                         "number": t.number,
@@ -169,6 +184,7 @@ class _Tracking:
                         "lost": t.lost,
                         "first_seen": t.first_seen,
                         "last_seen": t.last_seen,
+                        "pose": _joints(t, shape),
                     }
                     for t in tracks
                 ],
@@ -180,6 +196,13 @@ class _Tracking:
         return {"detection_fps": round(rate, 1), "detection_delay_ms": round(self._delay_ms, 1)}
 
 
+def _joints(track: Track, shape: tuple[int, int]) -> list[list[float]] | None:
+    if track.keypoints is None or track.lost:
+        return None
+    scaled = track.keypoints / np.array([shape[1], shape[0], 1])
+    return [[round(float(v), 4) for v in joint] for joint in scaled]
+
+
 class CameraWorker(threading.Thread):
     def __init__(
         self,
@@ -189,6 +212,7 @@ class CameraWorker(threading.Thread):
         first_backoff: float = 1.0,
         detector: DetectionQueue | None = None,
         recorder: PictureBuffer | None = None,
+        analyst: CloserLook | None = None,
     ) -> None:
         super().__init__(name=f"camera-{config.camera_id[:8]}", daemon=True)
         self.config = config
@@ -201,7 +225,7 @@ class CameraWorker(threading.Thread):
         self._sequence = 0
         self._recorder = recorder
         self._tracking = (
-            _Tracking(config, config.detection, detector, outbox)
+            _Tracking(config, config.detection, detector, outbox, analyst)
             if detector and config.detection
             else None
         )

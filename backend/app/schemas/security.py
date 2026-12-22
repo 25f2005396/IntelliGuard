@@ -10,7 +10,15 @@ from app.schemas.camera import ClassName, Name
 from app.schemas.common import ApiInput, ApiModel
 
 Severity = Literal["informational", "low", "medium", "high", "critical"]
-EventType = Literal["zone_entry", "loitering", "boundary_crossing"]
+ActivityKind = Literal[
+    "fall",
+    "running",
+    "sudden_movement",
+    "inactivity",
+    "unattended_item",
+    "item_removed",
+]
+EventType = Literal["zone_entry", "loitering", "boundary_crossing"] | ActivityKind
 IncidentStatus = Literal["new", "acknowledged", "investigating", "resolved", "false_positive"]
 AlertStatus = Literal["new", "acknowledged", "resolved"]
 Fraction = Annotated[float, Field(ge=0, le=1)]
@@ -57,7 +65,7 @@ class ScheduleOut(ApiModel):
 class _RuleIn(ApiInput):
     camera_id: uuid.UUID
     name: Name
-    classes: list[ClassName] = Field(default=["person"], min_length=1, max_length=9)
+    classes: list[ClassName] = Field(default=["person"], min_length=1, max_length=11)
     severity: Severity = "medium"
     is_enabled: bool = True
     schedule_mode: Literal["camera", "always", "own"] = "camera"
@@ -130,6 +138,44 @@ class BoundaryOut(ApiModel):
     schedule_id: uuid.UUID | None
 
 
+PEOPLE_KINDS = {"fall", "running", "sudden_movement", "inactivity"}
+TIMED = {"running": 2, "inactivity": 60, "unattended_item": 60, "item_removed": 5}
+
+
+class ActivityRuleIn(_RuleIn):
+    kind: ActivityKind
+    seconds: int | None = Field(None, ge=1, le=86_400, description="How long it must last")
+    min_confidence: float = Field(0.0, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _fits_kind(self) -> Self:
+        things = {"backpack", "handbag", "suitcase", "laptop", "phone"}
+        if self.kind in PEOPLE_KINDS:
+            self.classes = ["person"]
+        elif not set(self.classes) <= things:
+            raise ValueError("Choose bags, laptops or phones")
+        self.seconds = (self.seconds or TIMED[self.kind]) if self.kind in TIMED else None
+        if self.kind == "item_removed" and self.seconds and self.seconds > 15:
+            raise ValueError("Use at most 15 seconds, because places are forgotten after that")
+        if self.kind != "fall":
+            self.min_confidence = 0.0
+        return self
+
+
+class ActivityRuleOut(ApiModel):
+    id: uuid.UUID
+    camera_id: uuid.UUID
+    name: str
+    kind: ActivityKind
+    classes: list[str]
+    severity: Severity
+    seconds: int | None
+    min_confidence: float
+    is_enabled: bool
+    schedule_mode: str
+    schedule_id: uuid.UUID | None
+
+
 class PersonOut(ApiModel):
     id: uuid.UUID
     username: str
@@ -158,6 +204,7 @@ class EventOut(ApiModel):
     camera_name: str
     zone_id: uuid.UUID | None
     boundary_id: uuid.UUID | None
+    activity_rule_id: uuid.UUID | None
     rule_name: str
     incident_id: uuid.UUID | None
     grouped_by: str | None

@@ -7,7 +7,7 @@ from pydantic import AfterValidator, BaseModel, Field
 
 from app.schemas.camera import DetectorStatus
 from app.schemas.common import ApiInput, ApiModel
-from app.vision.models import DEFAULT_MODEL, MODELS
+from app.vision.models import DEFAULT_MODEL, DEFAULT_POSE_MODEL, MODELS, POSE_MODELS
 
 
 def _known_timezone(value: str) -> str:
@@ -22,7 +22,14 @@ def _known_model(value: str) -> str:
     return value
 
 
+def _known_pose_model(value: str) -> str:
+    if value not in POSE_MODELS:
+        raise ValueError("Unknown pose model")
+    return value
+
+
 class ModelOut(BaseModel):
+    task: Literal["detection", "pose", "faces"]
     name: str
     description: str
     license: str
@@ -33,11 +40,16 @@ class SettingsOut(BaseModel):
     organization_name: str
     timezone: str
     detection_model: str = DEFAULT_MODEL
+    pose_model: str = DEFAULT_POSE_MODEL
     # Seconds of video before and after an event.
     evidence_before_seconds: int = 5
     evidence_after_seconds: int = 5
     # Events on one camera this close together belong to one incident.
     incident_window_seconds: int = 120
+    # Off by default. Only enrolled people who agreed are ever recognised.
+    face_recognition: bool = False
+    # Similarity from which a face may be an enrolled person. Higher means fewer mistakes.
+    face_threshold: float = 0.45
 
 
 class SettingsIn(ApiInput):
@@ -47,6 +59,9 @@ class SettingsIn(ApiInput):
     evidence_before_seconds: Annotated[int, Field(ge=0, le=15)] | None = None
     evidence_after_seconds: Annotated[int, Field(ge=1, le=30)] | None = None
     incident_window_seconds: Annotated[int, Field(ge=10, le=3600)] | None = None
+    pose_model: Annotated[str, AfterValidator(_known_pose_model)] | None = None
+    face_recognition: bool | None = None
+    face_threshold: Annotated[float, Field(ge=0.35, le=0.9)] | None = None
 
 
 class AuditOut(ApiModel):

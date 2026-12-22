@@ -60,6 +60,8 @@ def assign_incident(
     Informational events never open an incident by themselves.
     """
     numbers = [event.track_number, *finding.details.get("earlier_numbers", [])]
+    if owner := finding.details.get("owner"):
+        numbers.append(owner)  # What someone leaves behind belongs with what they did.
     is_open = Incident.status.not_in(CLOSED)
     incident = db.scalar(
         select(Incident)

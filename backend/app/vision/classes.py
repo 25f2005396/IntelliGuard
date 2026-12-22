@@ -11,6 +11,10 @@ CLASSES: dict[str, tuple[int, str]] = {
     "backpack": (24, "bag"),
     "handbag": (26, "bag"),
     "suitcase": (28, "bag"),
+    "laptop": (63, "laptop"),
+    "phone": (67, "phone"),
 }
+# Things that someone can leave behind or take away.
+ITEM_GROUPS = frozenset({"bag", "laptop", "phone"})
 GROUP_OF = {name: group for name, (_, group) in CLASSES.items()}
 NAME_OF_INDEX = {index: name for name, (index, _) in CLASSES.items()}

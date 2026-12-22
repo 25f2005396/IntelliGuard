@@ -38,10 +38,23 @@ class DetectorStatus(BaseModel):
     batch_size: float | None = None
     inference_ms: float | None = None
     busy_percent: int | None = None
+    # Whether the model for body joints is loaded, and what is wrong with it.
+    pose: bool = False
+    pose_error: str | None = None
 
 
 ClassName = Literal[
-    "person", "bicycle", "car", "motorcycle", "bus", "truck", "backpack", "handbag", "suitcase"
+    "person",
+    "bicycle",
+    "car",
+    "motorcycle",
+    "bus",
+    "truck",
+    "backpack",
+    "handbag",
+    "suitcase",
+    "laptop",
+    "phone",
 ]
 
 
@@ -50,7 +63,11 @@ class DetectionOptions(ApiInput):
     fps: int = Field(10, ge=1, le=30)
     # Not lower than 0.15, because weaker detections are used only to continue a track.
     confidence: float = Field(0.4, ge=0.15, le=0.95)
-    classes: list[ClassName] = Field(default=["person"], min_length=1, max_length=9)
+    classes: list[ClassName] = Field(default=["person"], min_length=1, max_length=11)
+    # Estimate body joints, to show what people are doing.
+    pose: bool = False
+    # Look for enrolled people. Needs face recognition to be on in System Settings.
+    faces: bool = False
 
 
 class WebcamSource(ApiInput):

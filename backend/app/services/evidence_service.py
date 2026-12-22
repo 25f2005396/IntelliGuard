@@ -178,7 +178,7 @@ def clean_up(db: Session) -> None:
     """At start-up: remove files without a record and close what a crash left unfinished."""
     db.execute(
         update(DetectionEvent)
-        .where(DetectionEvent.ended_at.is_(None), DetectionEvent.type != "boundary_crossing")
+        .where(DetectionEvent.ended_at.is_(None))
         .values(ended_at=DetectionEvent.occurred_at, end_reason="unknown")
     )
     fail_unfinished(db, utcnow())

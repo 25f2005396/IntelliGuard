@@ -1,4 +1,4 @@
-"""The detection models this application knows. Nothing outside this list can be loaded."""
+"""The model files this application knows. Nothing outside these lists can be loaded."""
 
 import hashlib
 import shutil
@@ -15,14 +15,17 @@ class ModelInfo:
     name: str
     description: str
     sha256: str
+    suffix: str = ".pt"
+    source: str = _RELEASE
+    license: str = LICENSE
 
     @property
     def filename(self) -> str:
-        return f"{self.name}.pt"
+        return f"{self.name}{self.suffix}"
 
     @property
     def url(self) -> str:
-        return f"{_RELEASE}/{self.filename}"
+        return f"{self.source}/{self.filename}"
 
 
 MODELS = {
@@ -46,6 +49,49 @@ MODELS = {
     )
 }
 DEFAULT_MODEL = "yolo26s"
+
+POSE_MODELS = {
+    m.name: m
+    for m in (
+        ModelInfo(
+            "yolo26n-pose",
+            "Fastest, less exact joints",
+            "eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9",
+        ),
+        ModelInfo(
+            "yolo26s-pose",
+            "More exact joints",
+            "a083adb42303728ae14c4bd6bd56d80da46f82fb2564dbd6f31dcc92ea321646",
+        ),
+    )
+}
+DEFAULT_POSE_MODEL = "yolo26s-pose"
+
+_ZOO = "https://github.com/opencv/opencv_zoo/raw/main/models"
+FACE_DETECTOR = ModelInfo(
+    "face_detection_yunet_2023mar",
+    "Finds faces",
+    "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    ".onnx",
+    f"{_ZOO}/face_detection_yunet",
+    "MIT",
+)
+FACE_RECOGNIZER = ModelInfo(
+    "face_recognition_sface_2021dec",
+    "Turns a face into numbers that can be compared",
+    "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+    ".onnx",
+    f"{_ZOO}/face_recognition_sface",
+    "Apache-2.0",
+)
+ALL_MODELS = {
+    m.name: m for m in (*MODELS.values(), *POSE_MODELS.values(), FACE_DETECTOR, FACE_RECOGNIZER)
+}
+
+
+def is_genuine(path: Path, sha256: str) -> bool:
+    """Model files can run code when loaded, so only the exact published file is accepted."""
+    return _digest(path) == sha256
 
 
 def download(model: ModelInfo, folder: Path) -> Path:

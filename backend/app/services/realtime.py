@@ -67,8 +67,19 @@ class MessageHub:
         """Send to everyone who has the permission. Safe from any thread, like publish_tracks."""
         self._call(self._deliver, item, permission)
 
-    def publish_tracks(self, camera_id: str, item: dict[str, Any]) -> None:
-        self._call(self._deliver_tracks, camera_id, item)
+    def publish_tracks(
+        self, camera_id: str, item: dict[str, Any], names: dict[int, tuple[str, float]]
+    ) -> None:
+        """`names` of enrolled people go only to those who may see them."""
+        named = None
+        if names:
+            data = item["data"]
+            tracks = [
+                t | {"name": names[t["number"]][0]} if t["number"] in names else t
+                for t in data["tracks"]
+            ]
+            named = item | {"data": data | {"tracks": tracks}}
+        self._call(self._deliver_tracks, camera_id, item, named)
 
     def _call(self, function: Callable[..., None], *arguments: Any) -> None:
         if not self._loop.is_closed():
@@ -79,9 +90,12 @@ class MessageHub:
             if permission in client.permissions:
                 client.put(item)
 
-    def _deliver_tracks(self, camera_id: str, item: dict[str, Any]) -> None:
+    def _deliver_tracks(
+        self, camera_id: str, item: dict[str, Any], named: dict[str, Any] | None
+    ) -> None:
         for client in self._clients:
-            client.put_tracks(camera_id, item)
+            may_know = named is not None and Perm.IDENTITIES_VIEW in client.permissions
+            client.put_tracks(camera_id, named if may_know and named else item)
 
     def join(self, permissions: frozenset[str]) -> Client:
         client = Client(permissions)

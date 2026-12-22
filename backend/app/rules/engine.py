@@ -56,7 +56,7 @@ class Boundary(Rule):
 @dataclass(frozen=True)
 class Finding:
     id: uuid.UUID
-    type: str  # zone_entry, loitering or boundary_crossing
+    type: str  # A key of explain.TITLES.
     rule: Rule
     session_id: str
     track_number: int
@@ -73,7 +73,7 @@ class Ended:
 
     finding_ids: tuple[uuid.UUID, ...]
     at: float
-    reason: str  # left, lost, camera_stopped or rule_changed
+    reason: str  # left, lost, over, camera_stopped or rule_changed
 
 
 @dataclass(frozen=True)

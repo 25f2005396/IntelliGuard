@@ -30,6 +30,7 @@ FrameCallback = Callable[[dict[str, Any], bytes], None]
 TracksCallback = Callable[[dict[str, Any]], None]
 DetectorCallback = Callable[[DetectorStatus], None]
 EvidenceCallback = Callable[[dict[str, Any]], None]
+CloserLookCallback = Callable[[dict[str, Any], bytes], None]
 
 
 class VisionSupervisor:
@@ -42,7 +43,9 @@ class VisionSupervisor:
         on_tracks: TracksCallback = lambda _: None,
         on_detector: DetectorCallback = lambda _: None,
         on_evidence: EvidenceCallback = lambda _: None,
+        on_person: CloserLookCallback = lambda _, __: None,
     ) -> None:
+        self._on_person = on_person
         self._on_evidence = on_evidence
         self._on_tracks = on_tracks
         self._on_detector = on_detector
@@ -66,6 +69,7 @@ class VisionSupervisor:
         self.detector = DetectorStatus()
         self._detector_config: dict[str, Any] | None = None
         self._buffer_config: dict[str, Any] | None = None
+        self._analyst_config: dict[str, Any] | None = None
 
     # Commands
 
@@ -81,6 +85,13 @@ class VisionSupervisor:
             if config != self._buffer_config:
                 self._buffer_config = config
                 self._send({"op": "buffer", "config": config})
+
+    def set_analyst(self, config: dict[str, Any]) -> None:
+        """Which cameras need body joints, clothing colours or enrolled faces."""
+        with self._lock:
+            if config != self._analyst_config:
+                self._analyst_config = config
+                self._send({"op": "analyst", "config": config})
 
     def capture(self, request: dict[str, Any]) -> None:
         """Ask for a snapshot and a clip. The answers arrive as evidence messages."""
@@ -135,6 +146,13 @@ class VisionSupervisor:
 
     def probe(self, source: dict[str, Any], timeout: float = 25.0) -> protocol.Message:
         """Open a source once and return its details and a preview image."""
+        return self._ask({"op": "probe", "source": source}, b"", timeout)
+
+    def enrol(self, models_dir: str, image: bytes, timeout: float = 25.0) -> dict[str, Any]:
+        """Turn the face in a portrait into numbers."""
+        return self._ask({"op": "enrol", "models_dir": models_dir}, image, timeout)[0]
+
+    def _ask(self, command: dict[str, Any], payload: bytes, timeout: float) -> protocol.Message:
         request_id = uuid.uuid4().hex
         future: Future[protocol.Message] = Future()
         with self._lock:
@@ -143,7 +161,7 @@ class VisionSupervisor:
             if not self._process:
                 return {"ok": False, "error": "vision_unavailable"}, b""
             self._probes[request_id] = future
-            self._send({"op": "probe", "request_id": request_id, "source": source})
+            self._send(command | {"request_id": request_id}, payload)
         try:
             return future.result(timeout)
         except TimeoutError:
@@ -217,6 +235,8 @@ class VisionSupervisor:
             self._send({"op": "detector", "config": self._detector_config})
         if self._buffer_config:
             self._send({"op": "buffer", "config": self._buffer_config})
+        if self._analyst_config:
+            self._send({"op": "analyst", "config": self._analyst_config})
         for camera_id in self._configs:
             self._send_start(camera_id)
 
@@ -229,12 +249,12 @@ class VisionSupervisor:
             }
         )
 
-    def _send(self, command: dict[str, Any]) -> None:
+    def _send(self, command: dict[str, Any], payload: bytes = b"") -> None:
         with self._lock:
             if not self._process:
                 return
             try:
-                self._process.stdin.write(protocol.encode(command))
+                self._process.stdin.write(protocol.encode(command, payload))
                 self._process.stdin.flush()
             except OSError:
                 pass  # The reader notices that the process ended and restarts it.
@@ -261,6 +281,8 @@ class VisionSupervisor:
             self._set_detector_status(DetectorStatus(**header))
         elif kind == "evidence":
             self._on_evidence(header)
+        elif kind in ("appearance", "face"):
+            self._on_person({"kind": kind, **header}, payload)
         elif kind in ("frame", "status", "tracks"):
             with self._lock:
                 config = self._configs.get(header["camera_id"])

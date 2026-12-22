@@ -8,19 +8,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, Invalid, NotFound
-from app.models import Boundary, Camera, Schedule, Zone
-from app.rules import engine
+from app.models import ActivityRule, Boundary, Camera, Schedule, Zone
+from app.rules import behaviour, engine
 from app.rules.schedule import Schedule as ActiveSchedule
 from app.rules.schedule import Window
-from app.schemas.security import BoundaryIn, ScheduleIn, ZoneIn
+from app.schemas.security import ActivityRuleIn, BoundaryIn, ScheduleIn, ZoneIn
 from app.services import audit_service, settings_service
 from app.services.context import Actor
 from app.vision.classes import CLASSES
 
-LABELS: dict[type, str] = {Zone: "zone", Boundary: "boundary"}
+LABELS: dict[type, str] = {Zone: "zone", Boundary: "boundary", ActivityRule: "activity rule"}
+ACTIONS: dict[type, str] = {Zone: "zones", Boundary: "boundaries", ActivityRule: "activity_rules"}
+Rules = tuple[list[engine.Zone], list[engine.Boundary], list[behaviour.ActivityRule]]
 
 
-def list_rules[R: (Zone, Boundary)](
+def list_rules[R: (Zone, Boundary, ActivityRule)](
     db: Session, model: type[R], camera_id: uuid.UUID | None
 ) -> list[R]:
     query = select(model).order_by(model.name)
@@ -30,9 +32,12 @@ def list_rules[R: (Zone, Boundary)](
 
 
 def save_rule(
-    db: Session, actor: Actor, data: ZoneIn | BoundaryIn, rule_id: uuid.UUID | None = None
-) -> Zone | Boundary:
-    model = Zone if isinstance(data, ZoneIn) else Boundary
+    db: Session,
+    actor: Actor,
+    data: ZoneIn | BoundaryIn | ActivityRuleIn,
+    rule_id: uuid.UUID | None = None,
+) -> Any:
+    model: Any = {ZoneIn: Zone, BoundaryIn: Boundary, ActivityRuleIn: ActivityRule}[type(data)]
     label = LABELS[model]
     rule = _get(db, model, rule_id) if rule_id else model()
     camera = db.get(Camera, data.camera_id)
@@ -62,19 +67,17 @@ def save_rule(
     details: dict[str, Any] = {"camera": camera.name}
     if rule_id:
         details["changed"] = sorted(changes)
-    action = f"{label}s.update" if rule_id else f"{label}s.create"
-    if model is Boundary:
-        action = action.replace("boundarys", "boundaries")
+    action = f"{ACTIONS[model]}.{'update' if rule_id else 'create'}"
     audit_service.record_by(db, actor, action, (label, rule.id, rule.name), **details)
     db.commit()
     return rule
 
 
 def delete_rule(
-    db: Session, actor: Actor, model: type[Zone | Boundary], rule_id: uuid.UUID
+    db: Session, actor: Actor, model: type[Zone | Boundary | ActivityRule], rule_id: uuid.UUID
 ) -> None:
     rule = _get(db, model, rule_id)
-    action = "zones.delete" if model is Zone else "boundaries.delete"
+    action = f"{ACTIONS[model]}.delete"
     audit_service.record_by(db, actor, action, (LABELS[model], rule.id, rule.name))
     db.delete(rule)
     db.commit()
@@ -122,7 +125,7 @@ def delete_schedule(db: Session, actor: Actor, schedule_id: uuid.UUID) -> None:
         raise NotFound("This schedule no longer exists.")
     users = [
         name
-        for model in (Zone, Boundary, Camera)
+        for model in (Zone, Boundary, ActivityRule, Camera)
         for name in db.scalars(select(model.name).where(model.schedule_id == schedule_id))
     ]
     if users:
@@ -132,7 +135,7 @@ def delete_schedule(db: Session, actor: Actor, schedule_id: uuid.UUID) -> None:
     db.commit()
 
 
-def active_rules(db: Session) -> dict[str, tuple[list[engine.Zone], list[engine.Boundary]]]:
+def active_rules(db: Session) -> dict[str, Rules]:
     """Enabled rules of every camera with detection, in the form the rule engine uses."""
     timezone = settings_service.get_all(db).timezone
     schedules = {
@@ -151,11 +154,11 @@ def active_rules(db: Session) -> dict[str, tuple[list[engine.Zone], list[engine.
         )
         for s in list_schedules(db)
     }
-    rules: dict[str, tuple[list[engine.Zone], list[engine.Boundary]]] = {}
+    rules: dict[str, Rules] = {}
     detecting = select(Camera.id, Camera.schedule_id).where(Camera.detection_enabled)
     cameras = dict(db.execute(detecting).tuples().all())
 
-    def common(rule: Zone | Boundary) -> dict[str, Any]:
+    def common(rule: Zone | Boundary | ActivityRule) -> dict[str, Any]:
         chosen = {"always": None, "own": rule.schedule_id}.get(
             rule.schedule_mode, cameras[rule.camera_id]
         )
@@ -168,7 +171,7 @@ def active_rules(db: Session) -> dict[str, tuple[list[engine.Zone], list[engine.
         }
 
     for zone in db.scalars(select(Zone).where(Zone.is_enabled, Zone.camera_id.in_(cameras))):
-        rules.setdefault(str(zone.camera_id), ([], []))[0].append(
+        rules.setdefault(str(zone.camera_id), ([], [], []))[0].append(
             engine.Zone(
                 **common(zone),
                 polygon=tuple((x, y) for x, y in zone.polygon),
@@ -180,11 +183,22 @@ def active_rules(db: Session) -> dict[str, tuple[list[engine.Zone], list[engine.
         select(Boundary).where(Boundary.is_enabled, Boundary.camera_id.in_(cameras))
     ):
         (x1, y1), (x2, y2) = boundary.line
-        rules.setdefault(str(boundary.camera_id), ([], []))[1].append(
+        rules.setdefault(str(boundary.camera_id), ([], [], []))[1].append(
             engine.Boundary(
                 **common(boundary),
                 line=((x1, y1), (x2, y2)),
                 direction=boundary.direction,
+            )
+        )
+    for rule in db.scalars(
+        select(ActivityRule).where(ActivityRule.is_enabled, ActivityRule.camera_id.in_(cameras))
+    ):
+        rules.setdefault(str(rule.camera_id), ([], [], []))[2].append(
+            behaviour.ActivityRule(
+                **common(rule),
+                kind=rule.kind,
+                seconds=rule.seconds or 0,
+                min_confidence=rule.min_confidence,
             )
         )
     return rules

@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi.routing import APIRoute
 
@@ -47,6 +49,26 @@ MATRIX = [
     ("POST", "/schedules", {"security_admin"}),
     ("PUT", f"/schedules/{ANY}", {"security_admin"}),
     ("DELETE", f"/schedules/{ANY}", {"security_admin"}),
+    ("GET", "/activity-rules", EVERYONE),
+    ("POST", "/activity-rules", {"security_admin"}),
+    ("PUT", f"/activity-rules/{ANY}", {"security_admin"}),
+    ("DELETE", f"/activity-rules/{ANY}", {"security_admin"}),
+    ("GET", "/camera-links", EVERYONE),
+    ("POST", "/camera-links", {"security_admin"}),
+    ("PUT", f"/camera-links/{ANY}", {"security_admin"}),
+    ("DELETE", f"/camera-links/{ANY}", {"security_admin"}),
+    ("GET", "/associations", CONTROL),
+    ("GET", f"/associations/{ANY}/sequence", CONTROL),
+    ("GET", f"/associations/{ANY}/pictures/from", CONTROL),
+    ("PUT", f"/associations/{ANY}/review", CONTROL),
+    ("GET", "/identities", {"security_admin"}),
+    ("POST", "/identities", {"security_admin"}),
+    ("PUT", f"/identities/{ANY}", {"security_admin"}),
+    ("DELETE", f"/identities/{ANY}", {"security_admin"}),
+    ("POST", f"/identities/{ANY}/portraits", {"security_admin"}),
+    ("DELETE", f"/identities/{ANY}/portraits", {"security_admin"}),
+    ("GET", "/identity-sightings", {"security_admin"}),
+    ("PUT", f"/identity-sightings/{ANY}/review", {"security_admin"}),
     ("GET", "/events", EVERYONE),
     ("GET", f"/events/{ANY}", EVERYONE),
     ("GET", "/alerts", EVERYONE),
@@ -101,7 +123,10 @@ def test_every_endpoint_requires_sign_in(client):
 
 
 def test_matrix_covers_every_permissioned_endpoint(client):
-    listed = {(m, p.partition("?")[0].replace(ANY, "*")) for m, p, _ in MATRIX}
+    listed = {
+        (m, re.sub("pictures/from$", "pictures/*", p.partition("?")[0].replace(ANY, "*")))
+        for m, p, _ in MATRIX
+    }
     actual = set()
     for method, path in api_operations(client):
         short = path.removeprefix("/api/v1")

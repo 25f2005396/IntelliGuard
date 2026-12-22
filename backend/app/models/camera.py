@@ -59,6 +59,10 @@ class Camera(IdMixin, TimestampMixin, Base):
     detection_fps: Mapped[int] = mapped_column(default=10)
     detection_confidence: Mapped[float] = mapped_column(default=0.4)
     detection_classes: Mapped[list[str]] = mapped_column(JSON)
+    # Body joints, for activities. Rules that need them switch this on by themselves.
+    pose_enabled: Mapped[bool] = mapped_column(default=False)
+    # Compare faces with enrolled people, if face recognition is on in System Settings.
+    faces_enabled: Mapped[bool] = mapped_column(default=False)
     # Applies to rules of this camera that have no schedule of their own. None means always.
     schedule_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("schedules.id", ondelete="RESTRICT"), index=True

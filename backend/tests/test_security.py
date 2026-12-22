@@ -59,7 +59,14 @@ class Scene:
         for _ in range(round(seconds * 10)):
             data = {"camera_id": self.camera["id"], "session_id": self.session}
             self.runtime.security.observe(
-                data | {"captured_at": self.now, "tracks": list(tracks)}, "yolo-test"
+                data
+                | {
+                    "captured_at": self.now,
+                    "size": [1280, 720],
+                    # Copies, because observing adds to them.
+                    "tracks": [dict(t) for t in tracks],
+                },
+                "yolo-test",
             )
             self.now += 0.1
         self.runtime.security.flush()

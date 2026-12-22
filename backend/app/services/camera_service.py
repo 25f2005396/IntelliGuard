@@ -100,6 +100,8 @@ def _detection_options(camera: Camera) -> DetectionOptions:
         fps=camera.detection_fps,
         confidence=camera.detection_confidence,
         classes=camera.detection_classes,
+        pose=camera.pose_enabled,
+        faces=camera.faces_enabled,
     )
 
 
@@ -296,7 +298,9 @@ def _start(camera: Camera, supervisor: VisionSupervisor) -> None:
         source,
         max_width=camera.max_width,
         target_fps=camera.target_fps,
-        detection=options.model_dump(exclude={"enabled"}) if options.enabled else None,
+        detection=options.model_dump(include={"fps", "confidence", "classes"})
+        if options.enabled
+        else None,
     )
 
 
@@ -318,6 +322,8 @@ def _apply_details(db: Session, camera: Camera, data: CameraCreateIn) -> None:
     camera.detection_enabled = data.detection.enabled
     camera.detection_fps = data.detection.fps
     camera.detection_confidence = data.detection.confidence
+    camera.pose_enabled = data.detection.pose
+    camera.faces_enabled = data.detection.faces
     camera.detection_classes = sorted(set(data.detection.classes), key=list(CLASSES).index)
 
 
@@ -371,6 +377,8 @@ def _snapshot(camera: Camera) -> dict[str, Any]:
         "detection_fps": camera.detection_fps,
         "detection_confidence": camera.detection_confidence,
         "detection_classes": ", ".join(camera.detection_classes),
+        "pose": camera.pose_enabled,
+        "faces": camera.faces_enabled,
         "schedule": str(camera.schedule_id) if camera.schedule_id else None,
         "source": camera.source_label or camera.source_type,
     }

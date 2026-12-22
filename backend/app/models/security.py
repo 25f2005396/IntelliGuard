@@ -26,6 +26,18 @@ from app.models.identity import User
 SEVERITIES = ("informational", "low", "medium", "high", "critical")
 INCIDENT_STATUSES = ("new", "acknowledged", "investigating", "resolved", "false_positive")
 _SEVERITY = "severity IN ('informational', 'low', 'medium', 'high', 'critical')"
+EVENT_TYPES = (
+    "zone_entry",
+    "loitering",
+    "boundary_crossing",
+    "fall",
+    "running",
+    "sudden_movement",
+    "inactivity",
+    "unattended_item",
+    "item_removed",
+)
+ACTIVITY_KINDS = EVENT_TYPES[3:]
 _SCHEDULE_MODE = "schedule_mode IN ('camera', 'always', 'own')"
 
 
@@ -92,6 +104,25 @@ class Boundary(RuleMixin, Base):
     direction: Mapped[str] = mapped_column(String(8))
 
 
+class ActivityRule(RuleMixin, Base):
+    """What people do, or what happens to their things, anywhere in the picture."""
+
+    __tablename__ = "activity_rules"
+    __table_args__ = (
+        UniqueConstraint("camera_id", "name"),
+        CheckConstraint(f"kind IN {ACTIVITY_KINDS}", name="kind"),
+        CheckConstraint(_SEVERITY, name="severity"),
+        CheckConstraint(_SCHEDULE_MODE, name="schedule_mode"),
+        CheckConstraint("seconds BETWEEN 1 AND 86400", name="seconds"),
+    )
+
+    kind: Mapped[str] = mapped_column(String(20))
+    # How long it must last. None for falls and sudden movement.
+    seconds: Mapped[int | None]
+    # Only for falls: how clear the fall must be, from 0 to 1.
+    min_confidence: Mapped[float] = mapped_column(default=0.0)
+
+
 class Incident(IdMixin, TimestampMixin, Base):
     __tablename__ = "incidents"
     __table_args__ = (
@@ -132,7 +163,7 @@ class Incident(IdMixin, TimestampMixin, Base):
 class DetectionEvent(IdMixin, Base):
     __tablename__ = "detection_events"
     __table_args__ = (
-        CheckConstraint("type IN ('zone_entry', 'loitering', 'boundary_crossing')", name="type"),
+        CheckConstraint(f"type IN {EVENT_TYPES}", name="type"),
         CheckConstraint(_SEVERITY, name="severity"),
         CheckConstraint(
             "evidence_status IN ('pending', 'ready', 'partial', 'failed', 'expired')",
@@ -153,6 +184,9 @@ class DetectionEvent(IdMixin, Base):
     )
     boundary_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("boundaries.id", ondelete="SET NULL"), index=True
+    )
+    activity_rule_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("activity_rules.id", ondelete="SET NULL"), index=True
     )
     rule_name: Mapped[str] = mapped_column(String(80))
     # None for informational events outside any incident.

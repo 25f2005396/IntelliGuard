@@ -32,9 +32,13 @@ def update_settings(
 ) -> SettingsOut:
     if data.detection_model:
         detection_service.require_installed(data.detection_model)
+    if data.pose_model:
+        detection_service.require_installed(data.pose_model, "pose_model")
+    if data.face_recognition:
+        detection_service.require_face_models()
     result = settings_service.update(db, actor, data)
     runtime.supervisor.set_detector(detection_service.detector_config(db))
-    runtime.security.reload()
+    runtime.reload()
     return result
 
 

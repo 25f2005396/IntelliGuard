@@ -7,7 +7,15 @@ from app.models.identity import (
     UserSession,
     role_permissions,
 )
+from app.models.people import (
+    AuthorizedIdentity,
+    CameraLink,
+    FaceEmbedding,
+    IdentitySighting,
+    TrackAssociation,
+)
 from app.models.security import (
+    ActivityRule,
     Alert,
     Boundary,
     DetectionEvent,
@@ -21,14 +29,19 @@ from app.models.system import AuditLog, SystemSetting
 from app.models.tracking import TrackedObject, TrackingSession
 
 __all__ = [
+    "ActivityRule",
     "Alert",
     "AuditLog",
+    "AuthorizedIdentity",
     "Boundary",
     "Camera",
     "CameraGroup",
     "CameraHealth",
+    "CameraLink",
     "DetectionEvent",
     "Evidence",
+    "FaceEmbedding",
+    "IdentitySighting",
     "Incident",
     "IncidentActivity",
     "PasswordToken",
@@ -36,6 +49,7 @@ __all__ = [
     "Role",
     "Schedule",
     "SystemSetting",
+    "TrackAssociation",
     "TrackedObject",
     "TrackingSession",
     "User",

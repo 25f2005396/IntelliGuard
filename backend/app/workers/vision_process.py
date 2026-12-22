@@ -21,6 +21,7 @@ os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
 
 from app.core.logging import configure_logging
 from app.vision import protocol
+from app.vision.analyst import Analyst
 from app.vision.camera import CameraConfig, CameraWorker
 from app.vision.detector import DetectionService
 from app.vision.recorder import Recorder
@@ -72,8 +73,9 @@ class VisionProcess:
         self._workers: dict[str, CameraWorker] = {}
         self._detector = DetectionService(outbox.send)
         self._recorder = Recorder(outbox.send)
+        self._analyst = Analyst(outbox.send)
 
-    def handle(self, command: dict[str, Any]) -> None:
+    def handle(self, command: dict[str, Any], payload: bytes = b"") -> None:
         match command["op"]:
             case "start":
                 config = CameraConfig.from_dict(command["config"])
@@ -86,6 +88,7 @@ class VisionProcess:
                     previous,
                     detector=self._detector,
                     recorder=self._recorder,
+                    analyst=self._analyst,
                 )
                 worker.watched = frozenset(command.get("variants", ()))
                 self._workers[config.camera_id] = worker
@@ -102,8 +105,20 @@ class VisionProcess:
                 self._recorder.configure(command["config"])
             case "capture":
                 self._recorder.capture(command["request"])
+            case "analyst":
+                self._analyst.configure(command["config"])
+            case "enrol":
+                threading.Thread(target=self._enrol, args=(command, payload), daemon=True).start()
             case "probe":
                 threading.Thread(target=self._probe, args=(command,), daemon=True).start()
+
+    def _enrol(self, command: dict[str, Any], image: bytes) -> None:
+        try:
+            result = self._analyst.enrol(command["models_dir"], image)
+        except Exception as error:
+            logger.error("a portrait could not be read: %s", type(error).__name__)
+            result = {"ok": False, "error": "internal_error"}
+        self._outbox.send({"type": "probe", "request_id": command["request_id"], **result})
 
     def _probe(self, command: dict[str, Any]) -> None:
         reply: dict[str, Any] = {"type": "probe", "request_id": command["request_id"]}
@@ -158,7 +173,7 @@ def main() -> None:
     threading.Thread(target=process.heartbeat, daemon=True).start()
     logger.info("vision process started")
     while (message := protocol.read(sys.stdin.buffer)) is not None:
-        process.handle(message[0])
+        process.handle(*message)
     process.shut_down()
     os._exit(0)
 

@@ -356,6 +356,8 @@ def test_detection_options_are_validated_saved_and_audited(admin):
         "fps": 10,
         "confidence": 0.4,
         "classes": ["person"],
+        "pose": False,
+        "faces": False,
     }
     path = f"/cameras/{camera['id']}"
     for wrong in ({"confidence": 0.05}, {"classes": []}, {"classes": ["face"]}, {"fps": 0}):

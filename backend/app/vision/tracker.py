@@ -79,6 +79,8 @@ class Track:
     confidence: float
     confirmed: bool = False
     lost: bool = False
+    # 17 joints as x, y in pixels and confidence, from the newest picture. None if not estimated.
+    keypoints: np.ndarray | None = None
     _votes: Counter[str] = field(default_factory=Counter)
 
     @property
@@ -90,10 +92,11 @@ class Track:
     def box(self) -> np.ndarray:
         return self.motion.box
 
-    def saw(self, box: np.ndarray, confidence: float, class_name: str, now: float) -> None:
-        self.motion.correct(box)
-        self.last_seen, self.confidence, self.lost = now, confidence, False
-        self._votes[class_name] += confidence  # type: ignore[assignment]
+    def saw(self, found: Detection, now: float) -> None:
+        self.motion.correct(found.box)
+        self.last_seen, self.confidence, self.lost = now, found.confidence, False
+        self.keypoints = found.keypoints
+        self._votes[found.class_name] += found.confidence  # type: ignore[assignment]
 
 
 @dataclass(frozen=True)
@@ -101,6 +104,7 @@ class Detection:
     box: np.ndarray  # x1, y1, x2, y2 in pixels
     confidence: float
     class_name: str
+    keypoints: np.ndarray | None = None
 
 
 class ByteTracker:
@@ -179,8 +183,7 @@ class ByteTracker:
         used_tracks, used_detections = set(), set()
         for row, column in zip(*linear_sum_assignment(cost), strict=True):
             if cost[row, column] < _IMPOSSIBLE:
-                found = detections[column]
-                tracks[row].saw(found.box, found.confidence, found.class_name, now)
+                tracks[row].saw(detections[column], now)
                 used_tracks.add(row)
                 used_detections.add(column)
         return (
