@@ -6,6 +6,7 @@ import secrets
 import shutil
 import sys
 import tempfile
+from datetime import timedelta
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -31,7 +32,10 @@ from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 
 from app.cli import create_admin  # noqa: E402
+from app.database.base import utcnow  # noqa: E402
+from app.database.session import new_session  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.models import SystemSample  # noqa: E402
 from app.research.imports import simulated_movement  # noqa: E402
 
 
@@ -106,6 +110,41 @@ def write_datasets(root: Path) -> None:
 write_datasets(folder / "datasets")
 account = json.loads(Path(__file__).with_name("account.json").read_text())
 command.upgrade(Config(backend / "alembic.ini"), "head")
+
+
+def write_history() -> None:
+    """Readings of six hours, because the first real one comes after a minute."""
+    with new_session() as db:
+        for minutes in range(1, 360):
+            if 100 < minutes < 130:
+                continue  # As if the server had been off.
+            wave = np.sin(minutes / 25)
+            db.add(
+                SystemSample(
+                    observed_at=utcnow() - timedelta(minutes=minutes),
+                    cpu_percent=30 + 12 * wave,
+                    memory_percent=61,
+                    storage_percent=40,
+                    gpu_percent=45 + 20 * wave,
+                    gpu_memory_percent=22,
+                    database_ms=0.2,
+                    cameras_enabled=4,
+                    cameras_online=3 if minutes < 20 else 4,
+                    analysed_fps=40 + 4 * wave,
+                    skipped_fps=2,
+                    inference_ms=31 + 3 * wave,
+                    queued=0,
+                    connections=2,
+                    request_p95_ms=24 + 6 * wave,
+                    alert_p95_ms=210 + 40 * wave if minutes % 60 < 20 else None,
+                    errors=int(minutes == 200),
+                    process_bytes=180_000_000,
+                )
+            )
+        db.commit()
+
+
+write_history()
 create_admin(account["username"], account["email"], "E2E Root", account["password"])
 # Same proxy setting as scripts/dev.ps1.
 uvicorn.run(create_app(), port=8100, log_config=None, proxy_headers=False)

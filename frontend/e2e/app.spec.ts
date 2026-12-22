@@ -30,7 +30,7 @@ test("signed-out visitors are sent to sign in, and wrong passwords are explained
 test("the command center shows real readings and survives a reload", async ({ page }) => {
   await signIn(page);
   await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
-  await expect(page.getByText("Server and database online")).toBeVisible();
+  await expect(page.getByText(/^(All systems working|1 thing needs attention|\d+ things need attention)$/)).toBeVisible();
   await expect(page.getByRole("meter", { name: "Memory", exact: true })).toHaveAttribute("aria-valuenow", /[1-9]/);
   await expect(page.getByRole("cell", { name: "Signed in" }).first()).toBeVisible();
   await page.reload();
@@ -56,7 +56,7 @@ test("a new user sets a password, sees only permitted pages and loses access whe
   await signIn(viewer, "e2e-viewer", "purple lamp orbit");
   const nav = viewer.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Observability" })).toBeVisible();
-  await expect(nav.getByRole("link")).toHaveText(["Command Center", "Live Surveillance", "Digital Twin", "Movement Analytics", "Cameras", "Alerts", "Incidents", "Events", "Search", "Incident Investigator", "Event Correlation", "Unusual Movement", "Zones and Boundaries", "Activities", "Schedules", "Observability"]);
+  await expect(nav.getByRole("link")).toHaveText(["Command Center", "Live Surveillance", "Digital Twin", "Movement Analytics", "Cameras", "Reports", "Alerts", "Incidents", "Events", "Search", "Incident Investigator", "Event Correlation", "Unusual Movement", "Zones and Boundaries", "Activities", "Schedules", "Observability"]);
   await viewer.goto("/users");
   await expect(viewer.getByRole("alert").filter({ hasText: "Your role does not allow this action." })).toBeVisible();
 
@@ -146,7 +146,7 @@ test("clients cannot forge the address in the audit log", async ({ page, request
 
 test("a lost backend is reported and recovers", async ({ page }) => {
   await signIn(page);
-  await expect(page.getByText("Server and database online")).toBeVisible();
+  await expect(page.getByText(/^(All systems working|1 thing needs attention|\d+ things need attention)$/)).toBeVisible();
   await page.route("**/api/**", (route) => route.fulfill({ status: 500, body: "Internal Server Error" }));
   await page.reload();
   await expect(page.getByText("IntelliGuard is not responding")).toBeVisible({ timeout: 15_000 });

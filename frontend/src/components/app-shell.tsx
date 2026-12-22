@@ -1,7 +1,7 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, Bell, CalendarClock, Cctv, ChartLine, ChevronDown, Database, FileSearch, FileVideo, Flame, FlaskConical, Footprints, KeyRound, LayoutDashboard, ListTree, LogOut, Map, Menu, MonitorPlay, Route, ScrollText, Search, Settings, Share2, ShieldAlert,
+  Activity, Bell, CalendarClock, Cctv, ChartColumn, ChartLine, ChevronDown, Database, FileSearch, FileVideo, Flame, FlaskConical, Footprints, KeyRound, LayoutDashboard, ListTree, LogOut, Map, Menu, MonitorPlay, Route, ScrollText, Search, Settings, Share2, ShieldAlert,
   SquareDashed, UserRound, UserRoundCheck, Users, Waypoints, X,
 } from "lucide-react";
 import Link from "next/link";
@@ -30,6 +30,7 @@ const NAV = [
       { href: "/map", label: "Digital Twin", icon: Map, needs: "cameras.view" },
       { href: "/movement", label: "Movement Analytics", icon: Flame, needs: "analytics.view" },
       { href: "/cameras", label: "Cameras", icon: Cctv, needs: "cameras.view" },
+      { href: "/reports", label: "Reports", icon: ChartColumn, needs: "analytics.view" },
     ],
   },
   {
@@ -192,7 +193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const interrupted = useLive((s) => s.state === "interrupted");
   const [open, setOpen] = useState(false);
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_1fr] print:block!">
       <a href="#main" className="sr-only z-[70] rounded-md bg-ink px-3 py-2 text-ground focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
         Skip to content
       </a>
@@ -200,7 +201,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
         className={cn(
-          "fixed inset-y-0 left-0 z-30 w-60 overflow-y-auto border-r border-line bg-panel lg:sticky lg:top-0 lg:block lg:h-dvh",
+          "fixed inset-y-0 left-0 z-30 w-60 overflow-y-auto print:hidden! border-r border-line bg-panel lg:sticky lg:top-0 lg:block lg:h-dvh",
           !open && "hidden",
         )}
       >
@@ -213,7 +214,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Navigation onNavigate={() => setOpen(false)} />
       </aside>
       <div className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-line bg-ground px-4 lg:px-6">
+        <header className="print:hidden sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-line bg-ground px-4 lg:px-6">
           <Button variant="ghost" size="icon" aria-label="Open menu" className="lg:hidden" onClick={() => setOpen(true)}>
             <Menu />
           </Button>

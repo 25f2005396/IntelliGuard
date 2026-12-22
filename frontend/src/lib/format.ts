@@ -65,6 +65,8 @@ const ACTIONS: Record<string, string> = {
   "floor_plans.picture": "Changed floor plan picture",
   "floor_plans.layout": "Changed floor plan layout",
   "floor_plans.delete": "Removed floor plan",
+  "reports.export": "Exported report",
+  "system.forget_errors": "Cleared error list",
   "datasets.register": "Registered dataset",
   "datasets.update": "Edited dataset",
   "datasets.delete": "Removed dataset",

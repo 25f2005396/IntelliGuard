@@ -47,6 +47,30 @@ button:not(:disabled),
 [role="menuitem"] {
   cursor: pointer;
 }
+/* On paper: dark on white, and only the page itself. */
+@media print {
+  :root {
+    color-scheme: light;
+    --color-ground: #ffffff;
+    --color-panel: #ffffff;
+    --color-raised: #f0f2f6;
+    --color-line: #cfd5df;
+    --color-line-strong: #7b8798;
+    --color-ink: #10151f;
+    --color-muted: #4b5668;
+    --color-critical: #b3232f;
+    --color-high: #a84f0c;
+    --color-medium: #7d6200;
+    --color-info: #1d5fb8;
+    --color-ok: #14754a;
+    print-color-adjust: exact;
+  }
+  section,
+  figure,
+  tr {
+    break-inside: avoid;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

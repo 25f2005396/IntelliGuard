@@ -82,7 +82,21 @@ export type SystemStatus = {
   };
   active_users: number;
   active_sessions: number;
+  cameras_enabled: number;
+  cameras_online: number;
+  workers: { name: string; alive: boolean; queued: number | null; capacity: number | null }[];
+  requests: Timing;
+  failed_requests: number;
+  alerts: Timing;
+  evidence_bytes: number;
+  problems: { severity: "warning" | "critical"; text: string }[];
 };
+type Timing = { count: number; p50_ms: number | null; p95_ms: number | null };
+export type HistoryPoint = { at: string } & Record<
+  "cpu_percent" | "memory_percent" | "storage_percent" | "gpu_percent" | "gpu_memory_percent" | "database_ms" | "cameras_enabled" | "cameras_online" | "analysed_fps" | "skipped_fps" | "inference_ms" | "queued" | "connections" | "request_p95_ms" | "alert_p95_ms" | "errors",
+  number | null
+>;
+export type SystemError = { id: string; logger: string; message: string; exception: string | null; location: string; count: number; first_seen_at: string; last_seen_at: string };
 export type CameraState = "stopped" | "connecting" | "online" | "reconnecting" | "ended";
 export type CameraStatus = {
   camera_id: string;
@@ -516,3 +530,40 @@ export type FeedbackQuality = {
   calibration: { confidence: number; valid_kept: number; false_kept: number }[];
   current_confidences: number[];
 };
+export type Overview = {
+  at: string;
+  cameras: { total: number; enabled: number; online: number; not_connected: number };
+  availability: number | null;
+  people: Record<string, number>;
+  incidents: { open: number; critical: number; by_priority: Record<Severity, number> } | null;
+  events: { today: number; yesterday: number; by_severity: Record<Severity, number>; hours: number[]; hours_from: string } | null;
+};
+export type Count = { name: string; count: number; before: number };
+export type EventAnalytics = {
+  since: string;
+  until: string;
+  bucket: "hour" | "day";
+  total: number;
+  before: number;
+  points: { at: string; by_severity: Record<Severity, number> }[];
+  by_severity: Record<Severity, number>;
+  by_type: Partial<Record<EventType, number>>;
+  by_hour: number[];
+  by_camera: Count[];
+  by_rule: Count[];
+  incidents: { opened: number; closed: number; false_positive: number; still_open: number; minutes_to_acknowledge: number | null; minutes_to_close: number | null };
+};
+export type CameraAnalytics = {
+  camera_id: string;
+  name: string;
+  location: string;
+  status: CameraStatus;
+  events: number;
+  availability: number | null;
+  watched_seconds: number;
+  outages: number;
+  longest_outage_seconds: number;
+  average_fps: number | null;
+  average_latency_ms: number | null;
+};
+export type Report = { organization: string; timezone: string; created_at: string; created_by: string; events: EventAnalytics; cameras: { since: string; until: string; history_from: string; cameras: CameraAnalytics[] } };

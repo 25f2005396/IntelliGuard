@@ -15,7 +15,7 @@ export function useLiveConnection(enabled: boolean) {
   const router = useRouter();
   useEffect(() => {
     if (!enabled) return;
-    const { replace, update, setDetector, interrupt, reset } = useLive.getState();
+    const { replace, update, setDetector, setPeople, interrupt, reset } = useLive.getState();
     let socket: WebSocket | undefined;
     let timer: ReturnType<typeof setTimeout>;
     let delay = 1000;
@@ -63,26 +63,27 @@ export function useLiveConnection(enabled: boolean) {
         const message = JSON.parse(data);
         if (message.channel === "camera.tracks") return deliverTracks(message.data);
         if (message.channel === "detector.status") return setDetector(message.data);
-        if (message.channel === "events") return refresh("events", "incidents", "evidence");
+        if (message.channel === "camera.people") return setPeople(message.data.camera_id, message.data.people);
+        if (message.channel === "events") return refresh("events", "incidents", "evidence", "overview");
         if (message.channel === "associations") return refresh("movements");
-        if (message.channel === "incidents") return refresh("incidents", "alerts");
+        if (message.channel === "incidents") return refresh("incidents", "alerts", "overview");
         if (message.channel === "alerts") {
           const alert: Alert = message.data;
           useToasts.getState().show(`${alert.camera_name}: ${alert.message}`, SEVERITIES[alert.severity].tone, `/incidents/${alert.incident_id}`);
           showNotification(alert, () => router.push(`/incidents/${alert.incident_id}`));
-          return refresh("alerts", "incidents");
+          return refresh("alerts", "incidents", "overview");
         }
         if (message.channel !== "camera.status") return;
         if (message.type === "snapshot") {
           delay = 1000;
           replace(message.data);
           // Anything may have changed while there was no connection.
-          refresh("cameras", "events", "incidents", "alerts", "evidence");
+          refresh("cameras", "events", "incidents", "alerts", "evidence", "overview");
           return;
         }
         const before = useLive.getState().cameras[message.data.camera_id]?.status;
         update(message.data);
-        if (before !== message.data.status) client.invalidateQueries({ queryKey: ["cameras"] });
+        if (before !== message.data.status) refresh("cameras", "overview");
       };
     }
 
