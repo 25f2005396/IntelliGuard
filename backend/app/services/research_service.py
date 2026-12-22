@@ -51,6 +51,7 @@ from app.schemas.research import (
 )
 from app.services import audit_service, detection_service, settings_service
 from app.services.context import Actor
+from app.services.workers import Worker
 from app.vision.models import ALL_MODELS
 
 logger = logging.getLogger("intelliguard.research")
@@ -86,6 +87,10 @@ class ResearchRunner:
         self._cancelled = False
         self._thread = threading.Thread(target=self._run, name="research", daemon=True)
         self._thread.start()
+
+    @property
+    def worker(self) -> Worker:
+        return Worker("research", self._thread)
 
     def wake(self) -> None:
         self._wake.set()

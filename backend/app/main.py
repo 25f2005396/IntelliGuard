@@ -6,8 +6,10 @@ can forge the address used in the audit log and the rate limiter.
 
 import asyncio
 import logging
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import Any
 
 from alembic.config import Config
@@ -15,14 +17,15 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from app import __version__
-from app.api.deps import Db
+from app.api.deps import AppRuntime, Db
 from app.api.routes import (
+    analytics,
     auth,
     cameras,
     incidents,
@@ -36,19 +39,21 @@ from app.api.routes import (
     users,
 )
 from app.core.config import BACKEND_DIR, get_settings
-from app.core.errors import AppError
+from app.core.errors import AppError, NotFound, Unauthorized
 from app.core.logging import RequestContextMiddleware, configure_logging, request_id_var
 from app.database.session import get_engine, new_session
 from app.services import (
     camera_service,
     detection_service,
     evidence_service,
+    prometheus,
     research_service,
     system_service,
     tracking_service,
     user_service,
     video_service,
 )
+from app.services.monitor_service import SystemMonitor
 from app.services.runtime import Runtime
 
 logger = logging.getLogger("intelliguard")
@@ -76,6 +81,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.runtime = runtime = Runtime(asyncio.get_running_loop())
         runtime.supervisor.set_detector(detection_service.detector_config(db))
         runtime.reload()
+        runtime.monitor = SystemMonitor(partial(system_service.read_sample, runtime=runtime))
         camera_service.resume_enabled(db, runtime.supervisor)
     logger.info("started", extra={"fields": {"version": __version__}})
     yield
@@ -153,6 +159,7 @@ def create_app() -> FastAPI:
         incidents,
         intelligence,
         research,
+        analytics,
         realtime,
         system,
     ):
@@ -164,8 +171,22 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     @app.get("/health/ready", tags=["health"])
-    def ready(db: Db) -> dict[str, str]:
+    def ready(db: Db, runtime: AppRuntime) -> JSONResponse:
+        """Not ready when a background task has died, so a supervisor can restart the server."""
         system_service.database_latency_ms(db)
-        return {"status": "ok"}
+        well = all(w.is_alive for w in runtime.workers())
+        return JSONResponse({"status": "ok" if well else "failed"}, 200 if well else 503)
+
+    @app.get("/metrics", tags=["health"], include_in_schema=False)
+    def metrics(request: Request, db: Db, runtime: AppRuntime) -> PlainTextResponse:
+        token = settings.metrics_token
+        if token is None:
+            raise NotFound("Not found")
+        given = request.headers.get("authorization", "").encode()
+        if not secrets.compare_digest(given, f"Bearer {token.get_secret_value()}".encode()):
+            raise Unauthorized("A valid token is needed.")
+        return PlainTextResponse(
+            prometheus.render(db, runtime), media_type="text/plain; version=0.0.4"
+        )
 
     return app

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.permissions import Perm
+from app.core.telemetry import telemetry
 from app.database.base import utcnow
 from app.database.session import new_session
 from app.models import ActivityRule, Boundary, Camera, DetectionEvent, Zone
@@ -40,6 +41,7 @@ from app.services import (
 from app.services.email_service import Mailer
 from app.services.realtime import MessageHub, message
 from app.services.vision_supervisor import VisionSupervisor
+from app.services.workers import Worker
 
 logger = logging.getLogger("intelliguard.security")
 SWEEP_INTERVAL = 5.0
@@ -189,6 +191,10 @@ class SecurityMonitor:
 
     # Writer thread
 
+    @property
+    def worker(self) -> Worker:
+        return Worker("security", self._thread, self._queue)
+
     def flush(self) -> None:
         self._queue.join()
 
@@ -303,6 +309,8 @@ class SecurityMonitor:
         self._announce_event(event, "new")
         if sent:
             self._announce_alert(sent)
+            if event.evidence_status == "pending":  # Seen live, not found out later.
+                telemetry.alerts.add(max(0.0, time.time() - event.details["detected_at"]))
 
     def _save_end(self, ended: Ended) -> None:
         with new_session() as db:

@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # Pictures of people are removed much sooner than the text records about events.
     evidence_retention_days: int = Field(30, ge=1)
     event_retention_days: int = Field(180, ge=1)
+    # Readings of the system and grouped errors.
+    metrics_retention_days: int = Field(30, ge=1)
+    # Lets Prometheus read /metrics. Without it, there is no such address.
+    metrics_token: SecretStr | None = Field(None, min_length=16)
     models_dir: Path = REPO_DIR / "models"
     detection_device: Literal["auto", "cuda", "cpu"] = "auto"
 

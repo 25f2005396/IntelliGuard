@@ -54,9 +54,12 @@ def current_actor(
 CurrentActor = Annotated[Actor, Depends(current_actor)]
 
 
-def requires(permission: Perm) -> Callable[[Actor], Actor]:
+def requires(*permissions: Perm) -> Callable[[Actor], Actor]:
+    """All of them are needed."""
+
     def check(actor: CurrentActor) -> Actor:
-        actor.require(permission)
+        for permission in permissions:
+            actor.require(permission)
         return actor
 
     return check

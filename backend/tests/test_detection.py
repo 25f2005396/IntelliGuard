@@ -469,7 +469,12 @@ def test_people_are_tracked_from_camera_to_browser(app, client, admin, tmp_path)
                     pictures.clear()
             elif update["channel"] == "camera.tracks":
                 pictures.append(update["data"])
-            elif update["type"] == "update" and update["data"]["status"] == "ended" and pictures:
+            elif (
+                update["channel"] == "camera.status"
+                and update["type"] == "update"
+                and update["data"]["status"] == "ended"
+                and pictures
+            ):
                 break
     assert detector_states[:3] == ["idle", "loading", "ready"]
     last = pictures[-1]["tracks"]

@@ -15,6 +15,7 @@ from app.database.session import new_session
 from app.models import User
 from app.models.security import SEVERITIES
 from app.schemas.security import AlertOut
+from app.services.workers import Worker
 
 logger = logging.getLogger("intelliguard.email")
 ATTEMPTS = 3
@@ -31,6 +32,10 @@ class Mailer:
         self._thread = threading.Thread(target=self._run, name="mail", daemon=True)
         if self.enabled:
             self._thread.start()
+
+    @property
+    def worker(self) -> Worker:
+        return Worker("mail", self._thread, self._queue)
 
     def alert(self, alert: AlertOut) -> None:
         if not self.enabled:

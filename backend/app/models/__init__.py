@@ -14,6 +14,7 @@ from app.models.intelligence import (
     IncidentRelationship,
     OperatorFeedback,
 )
+from app.models.operations import ErrorReport, SystemSample
 from app.models.people import (
     AuthorizedIdentity,
     CameraLink,
@@ -53,6 +54,7 @@ __all__ = [
     "CorrelationRule",
     "Dataset",
     "DetectionEvent",
+    "ErrorReport",
     "Evidence",
     "Experiment",
     "FaceEmbedding",
@@ -68,6 +70,7 @@ __all__ = [
     "Permission",
     "Role",
     "Schedule",
+    "SystemSample",
     "SystemSetting",
     "TrackAssociation",
     "TrackedObject",

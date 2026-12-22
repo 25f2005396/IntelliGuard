@@ -27,6 +27,7 @@ from app.schemas.intelligence import AnomalyCameraOut, AnomalySettingsIn
 from app.services import audit_service, settings_service
 from app.services.context import Actor
 from app.services.security_monitor import SecurityMonitor
+from app.services.workers import Worker
 from app.vision.classes import GROUP_OF, ITEM_GROUPS
 
 logger = logging.getLogger("intelliguard.anomalies")
@@ -45,6 +46,10 @@ class AnomalyMonitor:
         self._closing = threading.Event()
         self._thread = threading.Thread(target=self._run, name="anomalies", daemon=True)
         self._thread.start()
+
+    @property
+    def worker(self) -> Worker:
+        return Worker("anomalies", self._thread)
 
     def close(self) -> None:
         self._closing.set()

@@ -108,6 +108,58 @@ class VisionOut(BaseModel):
     live_connections: int
 
 
+class WorkerOut(BaseModel):
+    name: str
+    alive: bool
+    # None when it has no queue, or the queue has no limit.
+    queued: int | None
+    capacity: int | None
+
+
+class TimingOut(BaseModel):
+    """Of the last five minutes."""
+
+    count: int
+    p50_ms: float | None
+    p95_ms: float | None
+
+
+class ProblemOut(BaseModel):
+    severity: Literal["warning", "critical"]
+    text: str
+
+
+class HistoryPointOut(BaseModel):
+    at: datetime
+    cpu_percent: float | None
+    memory_percent: float | None
+    storage_percent: float | None
+    gpu_percent: float | None
+    gpu_memory_percent: float | None
+    database_ms: float | None
+    cameras_enabled: float | None
+    cameras_online: float | None
+    analysed_fps: float | None
+    skipped_fps: float | None
+    inference_ms: float | None
+    queued: float | None
+    connections: float | None
+    request_p95_ms: float | None
+    alert_p95_ms: float | None
+    errors: float | None
+
+
+class ErrorOut(ApiModel):
+    id: uuid.UUID
+    logger: str
+    message: str
+    exception: str | None
+    location: str
+    count: int
+    first_seen_at: datetime
+    last_seen_at: datetime
+
+
 class SystemStatusOut(BaseModel):
     version: str
     environment: str
@@ -126,3 +178,11 @@ class SystemStatusOut(BaseModel):
     vision: VisionOut
     active_users: int
     active_sessions: int
+    cameras_enabled: int
+    cameras_online: int
+    workers: list[WorkerOut]
+    requests: TimingOut
+    failed_requests: int
+    alerts: TimingOut
+    evidence_bytes: int
+    problems: list[ProblemOut]

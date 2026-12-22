@@ -17,6 +17,7 @@ from app.database.session import new_session
 from app.models import Camera, CameraHealth
 from app.schemas.camera import CameraStatus
 from app.schemas.common import PageParams
+from app.services.workers import Worker
 
 logger = logging.getLogger("intelliguard.health")
 SAMPLE_INTERVAL = 60.0
@@ -30,6 +31,10 @@ class HealthRecorder:
         self._purged_at = -PURGE_INTERVAL
         self._thread = threading.Thread(target=self._run, name="health", daemon=True)
         self._thread.start()
+
+    @property
+    def worker(self) -> Worker:
+        return Worker("health", self._thread, self._queue)
 
     def record(self, status: CameraStatus, changed: bool) -> None:
         now = time.monotonic()

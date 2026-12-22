@@ -18,6 +18,7 @@ from app.database.session import new_session
 from app.models import TrackedObject, TrackingSession
 from app.schemas.common import PageParams
 from app.services import movement_service
+from app.services.workers import Worker
 
 logger = logging.getLogger("intelliguard.tracking")
 WRITE_INTERVAL = 2.0
@@ -98,6 +99,10 @@ class TrackRecorder:
         self._added_up_at = time.monotonic()
         self._thread = threading.Thread(target=self._run, name="tracks", daemon=True)
         self._thread.start()
+
+    @property
+    def worker(self) -> Worker:
+        return Worker("tracks", self._thread)
 
     def observe(self, data: dict[str, Any], model: str) -> None:
         camera_id = data["camera_id"]

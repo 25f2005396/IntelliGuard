@@ -6,8 +6,22 @@ from pydantic import AwareDatetime
 from app.api.deps import AppRuntime, Db, Paging, requires
 from app.core.permissions import Perm
 from app.schemas.common import Page
-from app.schemas.system import AuditOut, ModelOut, SettingsIn, SettingsOut, SystemStatusOut
-from app.services import audit_service, detection_service, settings_service, system_service
+from app.schemas.system import (
+    AuditOut,
+    ErrorOut,
+    HistoryPointOut,
+    ModelOut,
+    SettingsIn,
+    SettingsOut,
+    SystemStatusOut,
+)
+from app.services import (
+    audit_service,
+    detection_service,
+    monitor_service,
+    settings_service,
+    system_service,
+)
 from app.services.context import Actor
 
 router = APIRouter(tags=["system"])
@@ -71,3 +85,28 @@ def audit_logs(
 @router.get("/system/status", dependencies=[Depends(requires(Perm.SYSTEM_READ))])
 def system_status(db: Db, runtime: AppRuntime) -> SystemStatusOut:
     return system_service.get_status(db, runtime)
+
+
+@router.get("/system/history", dependencies=[Depends(requires(Perm.SYSTEM_READ))])
+def system_history(
+    db: Db, hours: Annotated[int, Query(ge=1, le=24 * 90)] = 24
+) -> list[HistoryPointOut]:
+    return monitor_service.history(db, hours)
+
+
+@router.get("/system/errors", dependencies=[Depends(requires(Perm.SYSTEM_READ))])
+def system_errors(db: Db, paging: Paging) -> Page[ErrorOut]:
+    rows, total = monitor_service.errors(db, paging)
+    return Page(
+        items=[ErrorOut.model_validate(r) for r in rows],
+        total=total,
+        page=paging.page,
+        page_size=paging.page_size,
+    )
+
+
+@router.delete("/system/errors", status_code=204)
+def forget_errors(actor: Annotated[Actor, Depends(requires(Perm.SETTINGS_MANAGE))], db: Db) -> None:
+    count = monitor_service.forget_errors(db)
+    audit_service.record_by(db, actor, "system.forget_errors", count=count)
+    db.commit()
