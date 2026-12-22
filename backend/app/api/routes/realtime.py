@@ -1,6 +1,7 @@
 """Long-lived connections. They never hold a database session open."""
 
 import asyncio
+import json
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -16,7 +17,7 @@ from app.core.errors import AppError, Forbidden, Invalid, Unauthorized
 from app.core.permissions import Perm
 from app.database.session import new_session
 from app.services import auth_service
-from app.services.realtime import message
+from app.services.realtime import Client, message
 from app.vision import protocol
 
 router = APIRouter(tags=["realtime"])
@@ -86,6 +87,8 @@ async def stream(
 async def websocket(socket: WebSocket) -> None:
     """Live messages. The first message must be {"token": "<access token>"}.
 
+    Later messages choose the cameras whose tracks are sent: {"watch": ["<camera id>"]}.
+
     The token goes in a message rather than the URL, because URLs end up in logs.
     """
     runtime = socket.app.state.runtime
@@ -99,12 +102,14 @@ async def websocket(socket: WebSocket) -> None:
         await socket.close(4401)
         return
 
-    queue = runtime.messages.join()
-    gone = asyncio.create_task(_until_disconnected(socket))
+    client = runtime.messages.join()
+    gone = asyncio.create_task(_read_choices(socket, client))
     try:
         # Joined before the snapshot, so no change can fall between the two.
         statuses = [s.model_dump() for s in runtime.supervisor.statuses()]
         await socket.send_json(message("camera.status", "snapshot", statuses))
+        detector = runtime.supervisor.detector.model_dump()
+        await socket.send_json(message("detector.status", "update", detector))
         checked_at = time.monotonic()
         while not gone.done():
             if time.monotonic() - checked_at > RECHECK_INTERVAL:
@@ -112,7 +117,7 @@ async def websocket(socket: WebSocket) -> None:
                 if not await run_in_threadpool(_still_allowed, session_id):
                     await socket.close(4401)
                     return
-            waiting = asyncio.create_task(queue.get())
+            waiting = asyncio.create_task(client.get())
             await asyncio.wait({waiting, gone}, timeout=5, return_when=asyncio.FIRST_COMPLETED)
             if not waiting.done():
                 waiting.cancel()
@@ -126,12 +131,17 @@ async def websocket(socket: WebSocket) -> None:
         pass  # The browser left while a message was being sent.
     finally:
         gone.cancel()
-        runtime.messages.leave(queue)
+        runtime.messages.leave(client)
 
 
-async def _until_disconnected(socket: WebSocket) -> None:
+async def _read_choices(socket: WebSocket, client: Client) -> None:
+    """Runs until the browser disconnects."""
     try:
         while True:
-            await socket.receive_text()
-    except WebSocketDisconnect, RuntimeError, KeyError:
+            try:
+                wanted = json.loads(await socket.receive_text())["watch"]
+                client.watching = frozenset(str(uuid.UUID(c)) for c in wanted[:MAX_STREAM_CAMERAS])
+            except KeyError, ValueError, TypeError, AttributeError:
+                continue  # Not a message this endpoint understands.
+    except WebSocketDisconnect, RuntimeError:
         return

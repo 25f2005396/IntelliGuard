@@ -27,7 +27,14 @@ from app.core.config import BACKEND_DIR, get_settings
 from app.core.errors import AppError
 from app.core.logging import RequestContextMiddleware, configure_logging, request_id_var
 from app.database.session import get_engine, new_session
-from app.services import camera_service, system_service, user_service, video_service
+from app.services import (
+    camera_service,
+    detection_service,
+    system_service,
+    tracking_service,
+    user_service,
+    video_service,
+)
 from app.services.runtime import Runtime
 
 logger = logging.getLogger("intelliguard")
@@ -49,7 +56,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     with new_session() as db:
         user_service.sync_permissions(db)
         video_service.clean_up(db)
+        tracking_service.close_interrupted(db)
         app.state.runtime = runtime = Runtime(asyncio.get_running_loop())
+        runtime.supervisor.set_detector(detection_service.detector_config(db))
         camera_service.resume_enabled(db, runtime.supervisor)
     logger.info("started", extra={"fields": {"version": __version__}})
     yield

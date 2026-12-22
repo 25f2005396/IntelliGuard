@@ -5,7 +5,7 @@ Both hubs belong to the event loop. Other threads hand data over with call_soon_
 
 import asyncio
 import logging
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import AsyncIterator, Callable, Iterable
 from typing import Any
 
@@ -19,35 +19,74 @@ def message(channel: str, kind: str, data: Any) -> dict[str, Any]:
     return {"channel": channel, "type": kind, "at": utcnow().isoformat(), "data": data}
 
 
-class MessageHub:
-    QUEUE_SIZE = 200
+class Client:
+    """What waits to be sent to one browser."""
 
+    MAX_WAITING = 200
+
+    def __init__(self) -> None:
+        self._messages: deque[dict[str, Any]] = deque()
+        # Only the newest tracks of each camera, so a slow browser skips some and never lags.
+        self._tracks: dict[str, dict[str, Any]] = {}
+        self._ready = asyncio.Event()
+        self.watching: frozenset[str] = frozenset()
+        self.too_slow = False
+
+    def put(self, item: dict[str, Any]) -> None:
+        if len(self._messages) >= self.MAX_WAITING:
+            self.too_slow = True
+        else:
+            self._messages.append(item)
+        self._ready.set()
+
+    def put_tracks(self, camera_id: str, item: dict[str, Any]) -> None:
+        if camera_id in self.watching:
+            self._tracks[camera_id] = item
+            self._ready.set()
+
+    async def get(self) -> dict[str, Any] | None:
+        """The next message, or None when this client could not keep up."""
+        while not self.too_slow:
+            if self._messages:
+                return self._messages.popleft()
+            if self._tracks:
+                return self._tracks.pop(next(iter(self._tracks)))
+            self._ready.clear()
+            await self._ready.wait()
+        return None
+
+
+class MessageHub:
     def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
-        self._clients: set[asyncio.Queue[dict[str, Any] | None]] = set()
+        self._clients: set[Client] = set()
 
     def publish(self, item: dict[str, Any]) -> None:
-        """Safe to call from any thread."""
+        """Safe to call from any thread, like publish_tracks."""
+        self._call(self._deliver, item)
+
+    def publish_tracks(self, camera_id: str, item: dict[str, Any]) -> None:
+        self._call(self._deliver_tracks, camera_id, item)
+
+    def _call(self, function: Callable[..., None], *arguments: Any) -> None:
         if not self._loop.is_closed():
-            self._loop.call_soon_threadsafe(self._deliver, item)
+            self._loop.call_soon_threadsafe(function, *arguments)
 
     def _deliver(self, item: dict[str, Any]) -> None:
-        for queue in list(self._clients):
-            if queue.full():
-                # Disconnect a client that cannot keep up. It gets a full snapshot on return.
-                self._clients.discard(queue)
-                queue.get_nowait()
-                queue.put_nowait(None)
-            else:
-                queue.put_nowait(item)
+        for client in self._clients:
+            client.put(item)
 
-    def join(self) -> asyncio.Queue[dict[str, Any] | None]:
-        queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue(self.QUEUE_SIZE)
-        self._clients.add(queue)
-        return queue
+    def _deliver_tracks(self, camera_id: str, item: dict[str, Any]) -> None:
+        for client in self._clients:
+            client.put_tracks(camera_id, item)
 
-    def leave(self, queue: asyncio.Queue[dict[str, Any] | None]) -> None:
-        self._clients.discard(queue)
+    def join(self) -> Client:
+        client = Client()
+        self._clients.add(client)
+        return client
+
+    def leave(self, client: Client) -> None:
+        self._clients.discard(client)
 
     @property
     def client_count(self) -> int:

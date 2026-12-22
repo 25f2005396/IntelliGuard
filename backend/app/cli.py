@@ -1,4 +1,4 @@
-"""Administration commands. Run with: python -m app.cli create-admin"""
+"""Administration commands. Run with: python -m app.cli --help"""
 
 import argparse
 import getpass
@@ -7,6 +7,7 @@ import sys
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.permissions import SUPER_ADMIN
 from app.core.security import hash_password
@@ -15,6 +16,7 @@ from app.models import Role, User
 from app.schemas.identity import Email, FullName, NewPassword, Username
 from app.services import audit_service, auth_service, user_service
 from app.services.context import RequestInfo
+from app.vision.models import DEFAULT_MODEL, MODELS, download
 
 
 def create_admin(username: str, email: str, full_name: str, password: str) -> User:
@@ -58,7 +60,13 @@ def main() -> int:
     admin.add_argument(
         "--password-stdin", action="store_true", help="read the password from standard input"
     )
+    fetch = commands.add_parser("download-model", help="download a detection model")
+    fetch.add_argument("name", nargs="?", default=DEFAULT_MODEL, choices=[*MODELS, "all"])
     args = parser.parse_args()
+    if args.command == "download-model":
+        for model in MODELS.values() if args.name == "all" else [MODELS[args.name]]:
+            print(f"{model.name}: {download(model, get_settings().models_dir)}")
+        return 0
 
     username = args.username or input("Username: ")
     email = args.email or input("Email: ")

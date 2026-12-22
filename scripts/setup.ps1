@@ -19,6 +19,8 @@ Push-Location $backend
 try {
     if (-not (Test-Path $python)) { Invoke-Checked 'py' @('-3.14', '-m', 'venv', '.venv') }
     Invoke-Checked $python @('-m', 'pip', 'install', '-q', '--disable-pip-version-check', '-r', 'requirements-dev.txt')
+    Write-Host 'Installing PyTorch and YOLO. The first time, this downloads about 2.7 GB.'
+    Invoke-Checked $python @('-m', 'pip', 'install', '-q', '--disable-pip-version-check', '-r', 'requirements-vision.txt')
     if (-not (Test-Path '.env')) {
         $secret = & $python -c 'import secrets; print(secrets.token_urlsafe(48))'
         $text = (Get-Content '.env.example' -Raw) -replace '(?m)^IG_SECRET_KEY=', "IG_SECRET_KEY=$secret"
@@ -27,6 +29,7 @@ try {
         Write-Host 'Created backend\.env with a new secret.'
     }
     Invoke-Checked $python @('-m', 'alembic', 'upgrade', 'head')
+    Invoke-Checked $python @('-m', 'app.cli', 'download-model', 'all')
 } finally { Pop-Location }
 
 Push-Location (Join-Path $root 'frontend')

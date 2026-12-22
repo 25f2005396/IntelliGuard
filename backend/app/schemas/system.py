@@ -5,7 +5,9 @@ from zoneinfo import available_timezones
 
 from pydantic import AfterValidator, BaseModel, Field
 
+from app.schemas.camera import DetectorStatus
 from app.schemas.common import ApiInput, ApiModel
+from app.vision.models import DEFAULT_MODEL, MODELS
 
 
 def _known_timezone(value: str) -> str:
@@ -14,14 +16,29 @@ def _known_timezone(value: str) -> str:
     return value
 
 
+def _known_model(value: str) -> str:
+    if value not in MODELS:
+        raise ValueError("Unknown detection model")
+    return value
+
+
+class ModelOut(BaseModel):
+    name: str
+    description: str
+    license: str
+    installed: bool
+
+
 class SettingsOut(BaseModel):
     organization_name: str
     timezone: str
+    detection_model: str = DEFAULT_MODEL
 
 
 class SettingsIn(ApiInput):
     organization_name: Annotated[str, Field(min_length=1, max_length=80)] | None = None
     timezone: Annotated[str, AfterValidator(_known_timezone)] | None = None
+    detection_model: Annotated[str, AfterValidator(_known_model)] | None = None
 
 
 class AuditOut(ApiModel):
@@ -51,6 +68,7 @@ class VisionOut(BaseModel):
     restarts: int
     memory_bytes: int | None
     active_cameras: int
+    detector: DetectorStatus
     video_viewers: int
     live_connections: int
 

@@ -12,6 +12,7 @@ from app.schemas.camera import (
     CameraCreateIn,
     CameraOut,
     CameraUpdateIn,
+    ClassName,
     FinishUploadIn,
     GroupIn,
     GroupOut,
@@ -19,11 +20,12 @@ from app.schemas.camera import (
     SurveillanceStatusOut,
     TestResultOut,
     TestSourceIn,
+    TrackOut,
     UploadOut,
     VideoOut,
 )
 from app.schemas.common import Page
-from app.services import camera_service, health_service, video_service
+from app.services import camera_service, health_service, tracking_service, video_service
 from app.services.context import Actor
 
 router = APIRouter(tags=["cameras"])
@@ -133,6 +135,21 @@ def history(camera_id: uuid.UUID, _: Viewer, db: Db, paging: Paging) -> Page[Hea
     rows, total = health_service.connection_history(db, camera_id, paging)
     return Page(
         items=[HealthOut.model_validate(r) for r in rows],
+        total=total,
+        page=paging.page,
+        page_size=paging.page_size,
+    )
+
+
+@router.get("/cameras/{camera_id}/tracks")
+def tracks(
+    camera_id: uuid.UUID, _: Viewer, db: Db, paging: Paging, class_name: ClassName | None = None
+) -> Page[TrackOut]:
+    """What was seen, newest first. Track numbers are temporary labels, not identities."""
+    camera_service.get_camera(db, camera_id)
+    rows, total = tracking_service.list_tracks(db, camera_id, paging, class_name=class_name)
+    return Page(
+        items=[TrackOut.model_validate(r) for r in rows],
         total=total,
         page=paging.page,
         page_size=paging.page_size,

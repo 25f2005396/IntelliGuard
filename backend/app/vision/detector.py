@@ -1,0 +1,265 @@
+"""One object detector shared by all cameras, on its own thread.
+
+Each camera offers its newest picture and never waits. The detector takes the waiting pictures of
+all cameras as one batch. When it cannot keep up, a newer picture replaces the waiting one, so
+results are less frequent but never out of date.
+"""
+
+import gc
+import hashlib
+import logging
+import os
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+import cv2
+import numpy as np
+
+from app.vision.classes import CLASSES, NAME_OF_INDEX
+from app.vision.tracker import LOW_CONFIDENCE, Detection
+
+logger = logging.getLogger("intelliguard.detector")
+
+# A GPU spends about 6 seconds preparing for each new combination of batch size and picture shape.
+# So pictures are fitted into a square, batches are filled up to one of these sizes, and all of them
+# are prepared while loading. Filling up costs little: 8 pictures take hardly longer than 2.
+GPU_BATCHES = (1, 4, 8)
+MAX_BATCH = GPU_BATCHES[-1]
+IMAGE_SIZE = 640
+REPORT_INTERVAL = 2.0
+RETRY_AFTER = 30.0
+UNLOAD_AFTER = 60.0
+
+
+class DetectorError(Exception):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class Detector(Protocol):
+    device: str
+
+    def detect(self, frames: list[np.ndarray]) -> list[list[Detection]]: ...
+
+
+class YoloDetector:
+    """Ultralytics YOLO. The only file that knows about this library."""
+
+    def __init__(self, path: Path, sha256: str, device: str = "auto") -> None:
+        if not path.is_file():
+            raise DetectorError("model_missing")
+        # Model files can run code when loaded, so only the exact published file is accepted.
+        with path.open("rb") as file:
+            if hashlib.file_digest(file, "sha256").hexdigest() != sha256:
+                raise DetectorError("model_changed")
+        # Before the import: no usage reports, no downloads and no installing of packages. Its own
+        # settings folder, because the default one is shared with other projects of this user.
+        os.environ["YOLO_CONFIG_DIR"] = str(path.parent)
+        os.environ["YOLO_OFFLINE"] = "true"
+        os.environ["YOLO_AUTOINSTALL"] = "false"
+        os.environ["YOLO_VERBOSE"] = "false"
+        try:
+            import torch
+            from ultralytics import YOLO
+        except ImportError as error:
+            raise DetectorError("packages_missing") from error
+        use_gpu = device != "cpu" and torch.cuda.is_available()
+        if device == "cuda" and not use_gpu:
+            raise DetectorError("gpu_unavailable")
+        self._torch = torch
+        self._options = {
+            "imgsz": IMAGE_SIZE,
+            "conf": LOW_CONFIDENCE,
+            "classes": [index for index, _ in CLASSES.values()],
+            "device": 0 if use_gpu else "cpu",
+            "quantize": 16 if use_gpu else None,
+            "verbose": False,
+        }
+        self.device = torch.cuda.get_device_name(0) if use_gpu else "CPU"
+        self._model = YOLO(path, task="detect")
+        self._batches = GPU_BATCHES if use_gpu else ()
+        # With almost no threshold every picture yields boxes, so reading them out is prepared too.
+        for size in self._batches or (1,):
+            pictures = [np.zeros((IMAGE_SIZE, IMAGE_SIZE, 3), np.uint8)] * size
+            self._model.predict(pictures, **self._options | {"conf": 1e-6})
+
+    def detect(self, frames: list[np.ndarray]) -> list[list[Detection]]:
+        fitted = [fit_square(frame, IMAGE_SIZE) for frame in frames]
+        pictures = [picture for picture, *_ in fitted]
+        size = next((n for n in self._batches if n >= len(frames)), len(frames))
+        pictures += [np.zeros_like(pictures[0])] * (size - len(frames))
+        try:
+            results = self._model.predict(pictures, **self._options)
+        except self._torch.cuda.OutOfMemoryError as error:
+            raise DetectorError("out_of_memory") from error
+        found = []
+        for result, (_, scale, left, top) in zip(results, fitted, strict=False):
+            rows = result.boxes.data.float().cpu().numpy()
+            rows[:, :4] = (rows[:, :4] - [left, top, left, top]) / scale
+            found.append(
+                [Detection(row[:4], float(row[4]), NAME_OF_INDEX[int(row[5])]) for row in rows]
+            )
+        return found
+
+    def close(self) -> None:
+        self._model = None
+        gc.collect()
+        if self._torch.cuda.is_available():
+            self._torch.cuda.empty_cache()
+
+
+def fit_square(frame: np.ndarray, size: int) -> tuple[np.ndarray, float, int, int]:
+    """Scale a picture into a grey square. Returns it with the scale and the left and top margin."""
+    height, width = frame.shape[:2]
+    scale = size / max(height, width)
+    new_width, new_height = round(width * scale), round(height * scale)
+    left, top = (size - new_width) // 2, (size - new_height) // 2
+    square = np.full((size, size, 3), 114, np.uint8)
+    square[top : top + new_height, left : left + new_width] = cv2.resize(
+        frame, (new_width, new_height), interpolation=cv2.INTER_LINEAR
+    )
+    return square, scale, left, top
+
+
+@dataclass
+class _Job:
+    frame: np.ndarray
+    captured_at: float
+    deliver: Callable[[list[Detection], float, tuple[int, int]], None]
+
+
+def load_yolo(config: dict[str, Any]) -> YoloDetector:
+    return YoloDetector(Path(config["path"]), config["sha256"], config["device"])
+
+
+class DetectionService:
+    """Loads the detector when the first camera needs it, and frees it when none does."""
+
+    def __init__(
+        self,
+        report: Callable[[dict[str, Any]], None],
+        load: Callable[[dict[str, Any]], Any] = load_yolo,
+    ) -> None:
+        self._report_to = report
+        self._load = load
+        self._config: dict[str, Any] | None = None
+        self._jobs: dict[str, _Job] = {}
+        self._ready = threading.Condition()
+        self._thread: threading.Thread | None = None
+        self._skipped = 0
+
+    def configure(self, config: dict[str, Any]) -> None:
+        with self._ready:
+            self._config = config
+            self._ready.notify()
+
+    def submit(
+        self,
+        camera_id: str,
+        frame: np.ndarray,
+        captured_at: float,
+        deliver: Callable[[list[Detection], float, tuple[int, int]], None],
+    ) -> None:
+        with self._ready:
+            if camera_id in self._jobs:
+                self._skipped += 1
+            # A replaced picture keeps its place in line, so every camera gets its turn.
+            self._jobs[camera_id] = _Job(frame, captured_at, deliver)
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, name="detector", daemon=True)
+                self._thread.start()
+            self._ready.notify()
+
+    def _next_batch(self, timeout: float) -> list[_Job]:
+        with self._ready:
+            self._ready.wait_for(lambda: self._jobs, timeout)
+            keys = list(self._jobs)[:MAX_BATCH]
+            return [self._jobs.pop(key) for key in keys]
+
+    def _run(self) -> None:
+        detector: Any = None
+        loaded: dict[str, Any] | None = None
+        failed_at: float | None = None
+        last_job = last_report = time.monotonic()
+        frames = batches = 0
+        busy = 0.0
+        while True:
+            batch = self._next_batch(5.0)
+            now = time.monotonic()
+            config = self._config
+            if detector and (config != loaded or (not batch and now - last_job > UNLOAD_AFTER)):
+                detector.close()
+                detector = None
+                if config == loaded:
+                    self._report("idle")
+            if config != loaded:
+                failed_at = None
+            if not batch or config is None:
+                continue
+            last_job = now
+            if detector is None:
+                if failed_at is not None and now - failed_at < RETRY_AFTER:
+                    continue
+                self._report("loading")
+                loaded = config
+                try:
+                    detector = self._load(config)
+                except Exception as error:
+                    failed_at = time.monotonic()
+                    self._fail(error, "load_failed")
+                    continue
+                failed_at = None
+                self._report("ready", device=detector.device)
+                frames = batches = 0
+                busy, last_report = 0.0, time.monotonic()
+                continue  # The pictures of this batch are out of date by now.
+            started = time.perf_counter()
+            try:
+                results = detector.detect([job.frame for job in batch])
+            except Exception as error:
+                failed_at = time.monotonic()
+                self._fail(error, "inference_failed")
+                detector.close()
+                detector = None
+                continue
+            busy += time.perf_counter() - started
+            frames += len(batch)
+            batches += 1
+            for job, found in zip(batch, results, strict=True):
+                try:
+                    job.deliver(found, job.captured_at, job.frame.shape[:2])
+                except Exception:
+                    logger.exception("a detection result could not be handled")
+            now = time.monotonic()
+            if now - last_report >= REPORT_INTERVAL:
+                elapsed, last_report = now - last_report, now
+                with self._ready:
+                    skipped, self._skipped = self._skipped, 0
+                self._report(
+                    "ready",
+                    device=detector.device,
+                    frames_per_second=round(frames / elapsed, 1),
+                    skipped_per_second=round(skipped / elapsed, 1),
+                    batch_size=round(frames / batches, 1),
+                    inference_ms=round(busy / batches * 1000, 1),
+                    busy_percent=round(min(busy / elapsed, 1) * 100),
+                )
+                frames = batches = 0
+                busy = 0.0
+
+    def _fail(self, error: Exception, code: str) -> None:
+        if isinstance(error, DetectorError):
+            code = error.code
+            logger.error("detector failed: %s", code)
+        else:
+            logger.error("detector failed", exc_info=error)
+        self._report("failed", error=code)
+
+    def _report(self, state: str, **fields: Any) -> None:
+        model = self._config["model"] if self._config else None
+        self._report_to({"type": "detector", "state": state, "model": model, **fields})

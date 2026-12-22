@@ -69,7 +69,9 @@ class HealthRecorder:
                     camera_id=camera_id,
                     observed_at=now,
                     is_transition=changed,
-                    **status.model_dump(exclude={"camera_id", "width", "height"}),
+                    **status.model_dump(
+                        include={"status", "error", "captured_fps", "processed_fps", "latency_ms"}
+                    ),
                 )
             )
             if status.status == "online":

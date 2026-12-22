@@ -106,6 +106,7 @@ def read_vision(runtime: Runtime) -> VisionOut:
         restarts=supervisor.restarts,
         memory_bytes=memory,
         active_cameras=supervisor.active_count,
+        detector=supervisor.detector,
         video_viewers=runtime.frames.viewer_count,
         live_connections=runtime.messages.client_count,
     )

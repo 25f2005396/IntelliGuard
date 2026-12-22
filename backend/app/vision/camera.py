@@ -1,9 +1,12 @@
 """Captures one camera on its own thread, reconnecting when it fails."""
 
+import itertools
 import logging
 import threading
 import time
+import uuid
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -11,6 +14,7 @@ import cv2
 import numpy as np
 
 from app.vision.sources import Source, SourceError, fit_width, open_source, to_jpeg
+from app.vision.tracker import ByteTracker, Detection
 
 logger = logging.getLogger("intelliguard.vision")
 
@@ -25,6 +29,27 @@ class Outbox(Protocol):
     def send_frame(self, header: dict[str, Any], jpeg: bytes) -> None: ...
 
 
+class DetectionQueue(Protocol):
+    def submit(
+        self,
+        camera_id: str,
+        frame: np.ndarray,
+        captured_at: float,
+        deliver: Callable[[list[Detection], float, tuple[int, int]], None],
+    ) -> None: ...
+
+
+@dataclass(frozen=True)
+class DetectionConfig:
+    fps: int
+    confidence: float
+    classes: frozenset[str]
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> DetectionConfig:
+        return cls(data["fps"], data["confidence"], frozenset(data["classes"]))
+
+
 @dataclass(frozen=True)
 class CameraConfig:
     camera_id: str
@@ -33,10 +58,18 @@ class CameraConfig:
     source: Source
     max_width: int
     target_fps: int
+    detection: DetectionConfig | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CameraConfig:
-        return cls(**{**data, "source": Source.from_dict(data["source"])})
+        detection = data.get("detection")
+        return cls(
+            **{
+                **data,
+                "source": Source.from_dict(data["source"]),
+                "detection": DetectionConfig.from_dict(detection) if detection else None,
+            }
+        )
 
 
 class RateMeter:
@@ -57,6 +90,92 @@ class RateMeter:
         return (len(self._times) - 1) / max(now - self._times[0], 1e-6)
 
 
+class _Tracking:
+    """Sends pictures of one camera to the detector and turns the answers into tracks."""
+
+    def __init__(
+        self,
+        camera: CameraConfig,
+        config: DetectionConfig,
+        detector: DetectionQueue,
+        outbox: Outbox,
+    ) -> None:
+        self._camera = camera
+        self._config = config
+        self._detector = detector
+        self._outbox = outbox
+        self._next_due = 0.0
+        self._rate = RateMeter()
+        self._delay_ms = 0.0
+        self.begin_session()
+
+    def begin_session(self) -> None:
+        """Numbers start again after every connection, because continuity cannot be known."""
+        self._session_id = uuid.uuid4().hex
+        self._numbers = itertools.count(1)
+        self.scene_changed()
+
+    def scene_changed(self) -> None:
+        """Forget current tracks, for example when a looping video starts again."""
+        self._tracker = ByteTracker(self._config.confidence, self._numbers)
+
+    def offer(self, frame: np.ndarray, captured_at: float) -> None:
+        now = time.monotonic()
+        # Half a millisecond of tolerance, so equal rates do not miss every other picture.
+        if now < self._next_due - 0.0005:
+            return
+        self._next_due = max(self._next_due + 1 / self._config.fps, now)
+        tracker, session_id = self._tracker, self._session_id
+
+        def deliver(found: list[Detection], captured_at: float, shape: tuple[int, int]) -> None:
+            """Runs on the detector thread, in the order in which pictures were offered."""
+            if tracker is self._tracker:
+                wanted = [d for d in found if d.class_name in self._config.classes]
+                self._send(tracker, session_id, wanted, captured_at, shape)
+
+        self._detector.submit(self._camera.camera_id, frame, captured_at, deliver)
+
+    def _send(
+        self,
+        tracker: ByteTracker,
+        session_id: str,
+        found: list[Detection],
+        captured_at: float,
+        shape: tuple[int, int],
+    ) -> None:
+        tracks = tracker.update(found, captured_at)
+        size = np.array([shape[1], shape[0]] * 2)
+        self._rate.tick(time.monotonic())
+        delay = (time.time() - captured_at) * 1000
+        self._delay_ms = delay if not self._delay_ms else self._delay_ms * 0.9 + delay * 0.1
+        self._outbox.send(
+            {
+                "type": "tracks",
+                "camera_id": self._camera.camera_id,
+                "run_id": self._camera.run_id,
+                "session_id": session_id,
+                "captured_at": captured_at,
+                "tracks": [
+                    {
+                        "number": t.number,
+                        "class_name": t.class_name,
+                        "confidence": round(t.confidence, 3),
+                        # Fractions of the picture, so they fit every video size.
+                        "box": [round(float(v), 4) for v in np.clip(t.box / size, 0, 1)],
+                        "lost": t.lost,
+                        "first_seen": t.first_seen,
+                        "last_seen": t.last_seen,
+                    }
+                    for t in tracks
+                ],
+            }
+        )
+
+    def metrics(self, now: float) -> dict[str, float]:
+        rate = self._rate.rate(now)
+        return {"detection_fps": round(rate, 1), "detection_delay_ms": round(self._delay_ms, 1)}
+
+
 class CameraWorker(threading.Thread):
     def __init__(
         self,
@@ -64,6 +183,7 @@ class CameraWorker(threading.Thread):
         outbox: Outbox,
         predecessor: threading.Thread | None = None,
         first_backoff: float = 1.0,
+        detector: DetectionQueue | None = None,
     ) -> None:
         super().__init__(name=f"camera-{config.camera_id[:8]}", daemon=True)
         self.config = config
@@ -74,6 +194,11 @@ class CameraWorker(threading.Thread):
         self._first_backoff = first_backoff
         self._stopping = threading.Event()
         self._sequence = 0
+        self._tracking = (
+            _Tracking(config, config.detection, detector, outbox)
+            if detector and config.detection
+            else None
+        )
 
     def stop(self) -> None:
         self._stopping.set()
@@ -90,6 +215,8 @@ class CameraWorker(threading.Thread):
                 capture, frame = open_source(self.config.source)
                 self._report("online", width=frame.shape[1], height=frame.shape[0])
                 backoff = self._first_backoff
+                if self._tracking:
+                    self._tracking.begin_session()
                 self._capture_until_stopped(capture, frame)
                 if not self._stopping.is_set():
                     self._report("ended")
@@ -148,6 +275,7 @@ class CameraWorker(threading.Thread):
                     captured_fps=round(captured.rate(now), 1),
                     processed_fps=round(processed.rate(now), 1),
                     latency_ms=round(latency, 1),
+                    **(self._tracking.metrics(now) if self._tracking else {}),
                 )
 
             if not source.is_live:
@@ -172,6 +300,8 @@ class CameraWorker(threading.Thread):
                 return
             if frames_in_pass < 2 or not self._rewind(capture):
                 raise SourceError("file_unreadable")
+            if self._tracking:
+                self._tracking.scene_changed()
             frames_in_pass = 1
 
     @staticmethod
@@ -179,8 +309,9 @@ class CameraWorker(threading.Thread):
         return capture.set(cv2.CAP_PROP_POS_FRAMES, 0) and capture.grab()
 
     def _process(self, frame: np.ndarray, captured_at: float) -> None:
-        """Detection will be added here in Phase 3."""
         frame = fit_width(frame, self.config.max_width)
+        if self._tracking:
+            self._tracking.offer(frame, captured_at)
         self.latest = frame
         self._sequence += 1
         for variant in self.watched:

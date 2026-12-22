@@ -22,6 +22,7 @@ os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
 from app.core.logging import configure_logging
 from app.vision import protocol
 from app.vision.camera import CameraConfig, CameraWorker
+from app.vision.detector import DetectionService
 from app.vision.sources import Source, SourceError, fit_width, open_source, to_jpeg
 
 logger = logging.getLogger("intelliguard.vision")
@@ -68,6 +69,7 @@ class VisionProcess:
     def __init__(self, outbox: PipeOutbox) -> None:
         self._outbox = outbox
         self._workers: dict[str, CameraWorker] = {}
+        self._detector = DetectionService(outbox.send)
 
     def handle(self, command: dict[str, Any]) -> None:
         match command["op"]:
@@ -76,7 +78,7 @@ class VisionProcess:
                 previous = self._workers.get(config.camera_id)
                 if previous:
                     previous.stop()
-                worker = CameraWorker(config, self._outbox, previous)
+                worker = CameraWorker(config, self._outbox, previous, detector=self._detector)
                 worker.watched = frozenset(command.get("variants", ()))
                 self._workers[config.camera_id] = worker
                 worker.start()
@@ -86,6 +88,8 @@ class VisionProcess:
             case "watch":
                 if worker := self._workers.get(command["camera_id"]):
                     worker.watched = frozenset(command["variants"])
+            case "detector":
+                self._detector.configure(command["config"])
             case "probe":
                 threading.Thread(target=self._probe, args=(command,), daemon=True).start()
 

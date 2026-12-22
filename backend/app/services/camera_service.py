@@ -17,6 +17,7 @@ from app.schemas.camera import (
     CameraCreateIn,
     CameraOut,
     CameraUpdateIn,
+    DetectionOptions,
     NetworkSource,
     SourceIn,
     VideoSource,
@@ -26,6 +27,7 @@ from app.schemas.common import PageParams
 from app.services import audit_service, video_service
 from app.services.context import Actor
 from app.services.vision_supervisor import VisionSupervisor
+from app.vision.classes import CLASSES
 
 SCHEMES = ("rtsp", "rtsps", "http", "https")
 
@@ -81,9 +83,24 @@ def to_out(camera: Camera, actor: Actor, supervisor: VisionSupervisor) -> Camera
     fields = {
         name: getattr(camera, name)
         for name in CameraOut.model_fields
-        if name != "live" and name not in hidden
+        if name not in ("live", "detection") and name not in hidden
     }
-    return CameraOut.model_validate({**fields, "live": supervisor.status_of(str(camera.id))})
+    return CameraOut.model_validate(
+        {
+            **fields,
+            "detection": _detection_options(camera),
+            "live": supervisor.status_of(str(camera.id)),
+        }
+    )
+
+
+def _detection_options(camera: Camera) -> DetectionOptions:
+    return DetectionOptions(
+        enabled=camera.detection_enabled,
+        fps=camera.detection_fps,
+        confidence=camera.detection_confidence,
+        classes=camera.detection_classes,
+    )
 
 
 def list_cameras(
@@ -273,8 +290,13 @@ def _start(camera: Camera, supervisor: VisionSupervisor) -> None:
     if source is None:
         supervisor.set_failed(str(camera.id), "credentials_unreadable")
         return
+    options = _detection_options(camera)
     supervisor.start_camera(
-        str(camera.id), source, max_width=camera.max_width, target_fps=camera.target_fps
+        str(camera.id),
+        source,
+        max_width=camera.max_width,
+        target_fps=camera.target_fps,
+        detection=options.model_dump(exclude={"enabled"}) if options.enabled else None,
     )
 
 
@@ -290,6 +312,10 @@ def _apply_details(db: Session, camera: Camera, data: CameraCreateIn) -> None:
     camera.location = data.location
     camera.max_width = data.max_width
     camera.target_fps = data.target_fps
+    camera.detection_enabled = data.detection.enabled
+    camera.detection_fps = data.detection.fps
+    camera.detection_confidence = data.detection.confidence
+    camera.detection_classes = sorted(set(data.detection.classes), key=list(CLASSES).index)
 
 
 def _apply_source(db: Session, camera: Camera, source: SourceIn) -> None:
@@ -338,6 +364,10 @@ def _snapshot(camera: Camera) -> dict[str, Any]:
         "group": camera.group.name if camera.group else None,
         "max_width": camera.max_width,
         "target_fps": camera.target_fps,
+        "detection": camera.detection_enabled,
+        "detection_fps": camera.detection_fps,
+        "detection_confidence": camera.detection_confidence,
+        "detection_classes": ", ".join(camera.detection_classes),
         "source": camera.source_label or camera.source_type,
     }
 

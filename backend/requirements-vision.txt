@@ -1,0 +1,7 @@
+# Detection and tracking. Several GB, because it includes the CUDA libraries.
+# This CUDA 12.6 build also runs on the processor when there is no NVIDIA GPU.
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.14.1+cu126
+torchvision==0.29.1+cu126
+# AGPL-3.0: see docs/ARCHITECTURE.md, section 11, before distributing this application.
+ultralytics==8.4.253

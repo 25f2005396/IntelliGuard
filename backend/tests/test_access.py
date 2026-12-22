@@ -26,6 +26,7 @@ MATRIX = [
     ("POST", f"/cameras/{ANY}/connect", CONTROL),
     ("POST", f"/cameras/{ANY}/disconnect", CONTROL),
     ("GET", f"/cameras/{ANY}/history", EVERYONE),
+    ("GET", f"/cameras/{ANY}/tracks", EVERYONE),
     ("GET", "/camera-groups", EVERYONE),
     ("POST", "/camera-groups", {"security_admin"}),
     ("PUT", f"/camera-groups/{ANY}", {"security_admin"}),
@@ -46,6 +47,7 @@ MATRIX = [
     ("GET", "/settings", {"security_admin"}),
     ("GET", "/settings/timezones", {"security_admin"}),
     ("PATCH", "/settings", set()),
+    ("GET", "/models", {"security_admin"}),
     ("GET", "/audit-logs", {"security_admin"}),
     ("GET", "/system/status", {"security_admin", "security_operator", "viewer"}),
 ]

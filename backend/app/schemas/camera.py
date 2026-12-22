@@ -21,6 +21,36 @@ class CameraStatus(BaseModel):
     captured_fps: float | None = None
     processed_fps: float | None = None
     latency_ms: float | None = None
+    detection_fps: float | None = None
+    # From capturing a picture to knowing what is in it.
+    detection_delay_ms: float | None = None
+
+
+class DetectorStatus(BaseModel):
+    """The detector is shared by all cameras."""
+
+    state: Literal["idle", "loading", "ready", "failed"] = "idle"
+    error: str | None = None
+    model: str | None = None
+    device: str | None = None
+    frames_per_second: float | None = None
+    skipped_per_second: float | None = None
+    batch_size: float | None = None
+    inference_ms: float | None = None
+    busy_percent: int | None = None
+
+
+ClassName = Literal[
+    "person", "bicycle", "car", "motorcycle", "bus", "truck", "backpack", "handbag", "suitcase"
+]
+
+
+class DetectionOptions(ApiInput):
+    enabled: bool = True
+    fps: int = Field(10, ge=1, le=30)
+    # Not lower than 0.15, because weaker detections are used only to continue a track.
+    confidence: float = Field(0.4, ge=0.15, le=0.95)
+    classes: list[ClassName] = Field(default=["person"], min_length=1, max_length=9)
 
 
 class WebcamSource(ApiInput):
@@ -50,6 +80,7 @@ class CameraCreateIn(ApiInput):
     group_id: uuid.UUID | None = None
     max_width: Literal[640, 960, 1280, 1920] = 1280
     target_fps: int = Field(10, ge=1, le=30)
+    detection: DetectionOptions = DetectionOptions()
     source: SourceIn
 
 
@@ -114,6 +145,7 @@ class CameraOut(ApiModel):
     loop_video: bool | None = None
     max_width: int
     target_fps: int
+    detection: DetectionOptions
     is_enabled: bool
     last_connected_at: datetime | None
     live: CameraStatus
@@ -126,6 +158,19 @@ class HealthOut(ApiModel):
     captured_fps: float | None
     processed_fps: float | None
     latency_ms: float | None
+
+
+class TrackOut(ApiModel):
+    id: uuid.UUID
+    session_id: uuid.UUID
+    track_number: int
+    class_name: str
+    status: Literal["active", "lost", "ended"]
+    first_seen_at: datetime
+    last_seen_at: datetime
+    best_confidence: float
+    mean_confidence: float
+    path: list[tuple[float, float, float]]
 
 
 class SurveillanceStatusOut(BaseModel):

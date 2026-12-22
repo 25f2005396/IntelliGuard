@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     max_active_cameras: int = Field(16, ge=1)
     max_video_mb: int = Field(2048, ge=1)
     health_retention_days: int = Field(7, ge=1)
+    # Tracks show where people moved, so they are not kept longer than needed.
+    track_retention_days: int = Field(7, ge=1)
+    models_dir: Path = REPO_DIR / "models"
+    detection_device: Literal["auto", "cuda", "cpu"] = "auto"
 
     access_token_minutes: int = Field(15, ge=1, le=60)
     refresh_token_days: int = Field(7, ge=1, le=90)

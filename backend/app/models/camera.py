@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, String, Text
+from sqlalchemy import JSON, BigInteger, CheckConstraint, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, IdMixin, TimestampMixin, utcnow
@@ -55,6 +55,10 @@ class Camera(IdMixin, TimestampMixin, Base):
     loop_video: Mapped[bool] = mapped_column(default=True)
     max_width: Mapped[int] = mapped_column(default=1280)
     target_fps: Mapped[int] = mapped_column(default=10)
+    detection_enabled: Mapped[bool] = mapped_column(default=True)
+    detection_fps: Mapped[int] = mapped_column(default=10)
+    detection_confidence: Mapped[float] = mapped_column(default=0.4)
+    detection_classes: Mapped[list[str]] = mapped_column(JSON)
     # What the operator asked for. The live state comes from the vision process.
     is_enabled: Mapped[bool] = mapped_column(default=False)
     last_connected_at: Mapped[datetime | None]

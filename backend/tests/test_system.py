@@ -64,7 +64,7 @@ def test_status_without_a_gpu(admin, monkeypatch):
 
 def test_settings_persist_and_reach_the_workspace(admin):
     change = {"organization_name": "North Campus", "timezone": "Asia/Kolkata"}
-    assert admin("PATCH", "/settings", json=change).json() == change
+    assert admin("PATCH", "/settings", json=change).json().items() >= change.items()
     assert admin("GET", "/auth/me").json()["workspace"] == change
 
 

@@ -16,7 +16,7 @@ from concurrent.futures import Future
 from typing import Any
 
 from app.core.config import BACKEND_DIR
-from app.schemas.camera import CameraStatus
+from app.schemas.camera import CameraStatus, DetectorStatus
 from app.vision import protocol
 
 logger = logging.getLogger("intelliguard.supervisor")
@@ -27,6 +27,8 @@ MAX_BACKOFF = 30.0
 
 StatusCallback = Callable[[CameraStatus, bool], None]
 FrameCallback = Callable[[dict[str, Any], bytes], None]
+TracksCallback = Callable[[dict[str, Any]], None]
+DetectorCallback = Callable[[DetectorStatus], None]
 
 
 class VisionSupervisor:
@@ -36,7 +38,11 @@ class VisionSupervisor:
         on_frame: FrameCallback,
         command: list[str] | None = None,
         first_backoff: float = 1.0,
+        on_tracks: TracksCallback = lambda _: None,
+        on_detector: DetectorCallback = lambda _: None,
     ) -> None:
+        self._on_tracks = on_tracks
+        self._on_detector = on_detector
         self._on_status = on_status
         self._on_frame = on_frame
         self._command = command or [sys.executable, "-m", "app.workers.vision_process"]
@@ -54,11 +60,25 @@ class VisionSupervisor:
         self._failures = 0
         self._closing = threading.Event()
         self.restarts = 0
+        self.detector = DetectorStatus()
+        self._detector_config: dict[str, Any] | None = None
 
     # Commands
 
+    def set_detector(self, config: dict[str, Any]) -> None:
+        with self._lock:
+            if config != self._detector_config:
+                self._detector_config = config
+                self._send({"op": "detector", "config": config})
+
     def start_camera(
-        self, camera_id: str, source: dict[str, Any], *, max_width: int, target_fps: int
+        self,
+        camera_id: str,
+        source: dict[str, Any],
+        *,
+        max_width: int,
+        target_fps: int,
+        detection: dict[str, Any] | None = None,
     ) -> None:
         with self._lock:
             self._run_id += 1
@@ -68,6 +88,7 @@ class VisionSupervisor:
                 "source": source,
                 "max_width": max_width,
                 "target_fps": target_fps,
+                "detection": detection,
             }
             self._set_status(CameraStatus(camera_id=camera_id, status="connecting"))
             if self._process:
@@ -177,6 +198,8 @@ class VisionSupervisor:
         self._started_at = self._last_message = time.monotonic()
         threading.Thread(target=self._read, args=(process,), daemon=True).start()
         threading.Thread(target=self._watch_over, args=(process,), daemon=True).start()
+        if self._detector_config:
+            self._send({"op": "detector", "config": self._detector_config})
         for camera_id in self._configs:
             self._send_start(camera_id)
 
@@ -217,13 +240,19 @@ class VisionSupervisor:
                 future = self._probes.pop(header["request_id"], None)
             if future:
                 future.set_result((header, payload))
-        elif kind in ("frame", "status"):
+        elif kind == "detector":
+            self._set_detector_status(DetectorStatus(**header))
+        elif kind in ("frame", "status", "tracks"):
             with self._lock:
                 config = self._configs.get(header["camera_id"])
                 if config is None or config["run_id"] != header.pop("run_id"):
                     return  # From before the camera was stopped or changed.
                 if kind == "status":
                     self._set_status(CameraStatus(**header))
+                    return
+                if kind == "tracks":
+                    # Under the lock, so tracks cannot arrive after the camera has stopped.
+                    self._on_tracks(header)
                     return
             self._on_frame(header, payload)
 
@@ -235,6 +264,10 @@ class VisionSupervisor:
         )
         self._statuses[status.camera_id] = status
         self._on_status(status, changed)
+
+    def _set_detector_status(self, status: DetectorStatus) -> None:
+        self.detector = status
+        self._on_detector(status)
 
     def _handle_exit(self, process: subprocess.Popen[bytes]) -> None:
         with self._lock:
@@ -251,6 +284,7 @@ class VisionSupervisor:
             self.restarts += 1
             self._restart_at = time.monotonic() + delay
             logger.error("vision process ended with code %s", process.returncode)
+            self._set_detector_status(DetectorStatus())
             for camera_id in self._configs:
                 self._set_status(
                     CameraStatus(

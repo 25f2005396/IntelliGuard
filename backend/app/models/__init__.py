@@ -8,6 +8,7 @@ from app.models.identity import (
     role_permissions,
 )
 from app.models.system import AuditLog, SystemSetting
+from app.models.tracking import TrackedObject, TrackingSession
 
 __all__ = [
     "AuditLog",
@@ -18,6 +19,8 @@ __all__ = [
     "Permission",
     "Role",
     "SystemSetting",
+    "TrackedObject",
+    "TrackingSession",
     "User",
     "UserSession",
     "Video",

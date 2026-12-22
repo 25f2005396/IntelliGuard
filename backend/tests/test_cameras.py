@@ -31,6 +31,8 @@ def network(url, **login):
 
 
 def add_camera(admin, source, name="Gate", **fields):
+    # Off unless a test is about it, because loading the model takes seconds and GPU memory.
+    fields = {"detection": {"enabled": False}} | fields
     response = admin("POST", "/cameras", json={"name": name, "source": source, **fields})
     assert response.status_code == 201, response.text
     return response.json()
@@ -407,6 +409,8 @@ def test_websocket_sends_a_snapshot_then_changes(client, admin, video_camera):
         socket.send_json({"token": token})
         first = socket.receive_json()
         assert (first["type"], first["data"]) == ("snapshot", [])
+        detector = socket.receive_json()
+        assert (detector["channel"], detector["data"]["state"]) == ("detector.status", "idle")
         admin("POST", f"/cameras/{camera['id']}/connect")
         seen = []
         while "online" not in seen:
@@ -433,7 +437,8 @@ def test_open_connections_end_when_access_is_removed(client, admin, make_user, m
     token = viewer.http.headers["Authorization"].removeprefix("Bearer ")
     with client.websocket_connect("/api/v1/ws") as socket:
         socket.send_json({"token": token})
-        socket.receive_json()
+        for _ in range(2):  # What every new connection receives.
+            socket.receive_json()
         admin("PATCH", f"/users/{viewer.id}", json={"is_active": False})
         with pytest.raises(WebSocketDisconnect) as closed:
             socket.receive_json()

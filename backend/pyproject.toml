@@ -15,4 +15,4 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q --show-capture=no"
+addopts = "-q --show-capture=no --dist loadgroup"
