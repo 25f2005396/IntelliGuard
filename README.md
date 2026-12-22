@@ -2,13 +2,14 @@
 
 Adaptive AI surveillance and security intelligence platform, built in tested phases.
 
-**Current state: Phases 1 and 2.** Sign-in, roles, user management, audit log, cameras (webcam, RTSP and
-video files) and live monitoring work. There is no detection or other AI yet.
+**Current state: Phases 1 to 3.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
+tracking of people, vehicles and bags work. There are no zones, alerts or incidents yet.
 See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for exactly what works.
 
 ## Install
 
-Needs Windows, Python 3.14 and Node.js 24. No Docker, database server or cloud account.
+Needs Windows, Python 3.14, Node.js 24 and about 9 GB of disk space. An NVIDIA GPU is recommended; without
+one, detection runs slowly on the processor. No Docker, database server or cloud account.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
@@ -37,6 +38,7 @@ a throwaway database. The browser tests use Microsoft Edge and ports 3100 and 81
 | Add a user | Users, Add user. Pass on the one-time link so they can set their own password |
 | Watch a camera | Cameras, Add camera, Test connection, then Start. Video appears under Live Surveillance |
 | Update after pulling changes | Run `scripts\setup.ps1` again |
+| Detect people | On by default for new cameras. Change types and confidence with Edit on the Cameras page |
 | Reset a password | Users, the row menu, Create password link |
 | Locked out of every admin account | Run `scripts\create-admin.ps1` on the server |
 | Change the database schema | Edit the models, then in `backend`: `.venv\Scripts\alembic revision --autogenerate -m "..."` |
@@ -53,3 +55,8 @@ a throwaway database. The browser tests use Microsoft Edge and ports 3100 and 81
 
 Use only where you are authorized to, with appropriate notice and a legal basis. The platform does not
 infer emotion, demographics or criminal intent, and people confirm every incident.
+
+## Licence of the detection library
+
+Detection uses Ultralytics YOLO, which is AGPL-3.0. Distributing this application, or offering it as a
+service, means publishing its source code or buying a licence from Ultralytics.

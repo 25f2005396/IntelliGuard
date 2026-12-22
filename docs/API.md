@@ -7,7 +7,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 - Errors return `{"error": {"code", "message", "details", "request_id"}}`.
 - `401` not signed in, `403` missing permission, `409` conflict, `422` invalid input, `429` rate limited.
 
-## Implemented (Phases 1 and 2)
+## Implemented (Phases 1 to 3)
 
 | Method and path | Requires |
 |---|---|
@@ -24,6 +24,8 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `GET /settings`, `GET /settings/timezones`, `PATCH /settings` | `settings.read`, `settings.manage` |
 | `GET /audit-logs` | `audit.read` |
 | `GET /system/status` | `system.read` |
+| `GET /cameras/{id}/tracks?class_name=` | `cameras.view` |
+| `GET /models` | `settings.read` |
 | `GET /cameras`, `/cameras/{id}`, `/cameras/{id}/history`, `/camera-groups` | `cameras.view` |
 | `POST /cameras/{id}/connect`, `/cameras/{id}/disconnect` | `cameras.control` |
 | `POST /cameras`, `PUT` and `DELETE /cameras/{id}`, `POST /cameras/test` | `cameras.manage` |
@@ -37,7 +39,6 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 
 | Phase | Endpoints |
 |---|---|
-| 3 | `/models` |
 | 4 | `/zones`, `/boundaries`, `/rules`, `/events`, `/incidents`, `/alerts`, `/evidence`, `/evidence/{id}/download` |
 | 5 | `/identities` |
 | 6 | `/intelligence/correlations`, `/analytics/anomalies` |
@@ -63,4 +64,15 @@ Connect to `/api/v1/ws` and send `{"token": "<access token>"}` within 5 seconds.
 not signed in or no longer allowed; `1013` means the client was too slow and should reconnect.
 
 Messages are `{"channel", "type", "at", "data"}`. Channel `camera.status` sends one `snapshot` and then
-`update` messages. Tracking, events, incidents, alerts and system channels are planned.
+`update` messages. Channel `detector.status` reports the shared detector.
+
+Send `{"watch": ["<camera id>"]}` (at most 16) to receive `camera.tracks` for these cameras. Only the
+newest message of each camera is kept for a slow client. `box` is x1, y1, x2, y2 as fractions of the
+picture, and `captured_at` equals that of the video frame:
+
+```json
+{"camera_id": "...", "session_id": "...", "captured_at": 1798000000.25,
+ "tracks": [{"number": 3, "class_name": "person", "confidence": 0.91, "box": [0.1, 0.2, 0.2, 0.8], "first_seen": 1797999990.1}]}
+```
+
+Event, incident and alert channels are planned.

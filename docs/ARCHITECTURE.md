@@ -1,6 +1,6 @@
 # IntelliGuard X: architecture
 
-Status: Phases 1 and 2 are built. Sections marked **(planned)** are design, not code.
+Status: Phases 1 to 3 are built. Sections marked **(planned)** are design, not code.
 Progress is tracked in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
 ## 1. Target machine
@@ -40,7 +40,7 @@ Browser ──> Next.js :3000 ──/api proxy──> FastAPI :8000 ──> SQLi
                                               v
                                        Vision process (no database, no secrets)
                                          one capture thread per camera
-                                         one shared detector on the GPU (planned)
+                                         one shared detector on the GPU
 
 Uploaded videos and evidence (planned): filesystem | MinIO (planned)
 ```
@@ -115,23 +115,55 @@ block the event loop. Inference never runs in the API process.
   accepted by content, not name: FFmpeg would also follow playlists that point at other files.
 - **History.** One row for each status change and one a minute, kept for 7 days.
 
-## 7. Vision pipeline (planned)
+## 7. Detection and tracking
 
 ```
-capture thread -> latest-frame slot -> scheduler -> detector (shared, batched)
-     -> tracker (per camera) -> track history
-         -> zones, boundaries, dwell, schedule -> detection events
-         -> pose -> action windows            -> detection events
-         -> feature aggregation               -> anomaly score
-     -> correlation -> priority -> incident -> evidence -> persist -> notify
+capture thread -> newest picture -> detector (shared, batched) -> tracker (per camera)
+     -> tracks -> WebSocket and history
+         -> zones, boundaries, dwell, schedule -> detection events   (planned)
+         -> pose -> action windows             -> detection events   (planned)
+     -> correlation -> priority -> incident -> evidence -> notify     (planned)
 ```
 
-- **Backpressure:** as for live video. A slow GPU lowers analysis FPS and never builds a queue.
-- **Time:** every frame carries a capture timestamp. Dwell and correlation use it, never frame counts.
-- **Ground point:** bottom centre of the box. Zone changes need confirmation over a short interval so
-  that box jitter on an edge does not generate events.
-- **Video and metadata stay separate:** boxes go over the WebSocket with frame timestamps.
-- **Evidence:** a bounded ring buffer of *encoded* JPEG frames provides the pre-event clip.
+- **Detector.** `vision/detector.py` is the only file that uses Ultralytics. One thread serves all cameras
+  in batches. A newer picture replaces one that is still waiting, so overload lowers the analysed frame
+  rate and never adds delay. It loads with the first camera that needs it and unloads after a minute unused.
+- **Fixed input shapes.** The GPU pauses for about 6 s at each new combination of batch size and picture
+  shape. So pictures are fitted into 640x640, batches are filled up to 1, 4 or 8, and all are prepared
+  while loading. This is why loading takes about 25 s.
+- **Models.** `vision/models.py` lists the allowed files with their published checksums. Model files can
+  run code when loaded, so any other file is refused.
+- **Offline.** Ultralytics sends usage statistics to Google by default. That, its downloads and its package
+  installs are switched off, and it gets its own settings folder. A test checks this.
+- **Tracker.** ByteTrack, written here (`vision/tracker.py`). The Ultralytics version counts numbers in one
+  global counter, which can repeat within a camera when several run. Weak detections (from 10%) continue a
+  track but never start one. A hidden object keeps its number for 2 s.
+- **Track numbers are not identities.** Someone who leaves and returns gets a new number, and so does
+  everyone after a reconnection.
+- **Boxes and pictures.** Boxes travel over the WebSocket with the capture time of their picture. The
+  browser hides boxes more than a second older than the picture.
+- **History.** One row per track with a thinned path, kept `IG_TRACK_RETENTION_DAYS` (7 days).
+- **Time (for Phase 4):** use capture timestamps, never frame counts. The ground point is the bottom centre
+  of the box. Zone changes need confirmation over a short interval, or box jitter would create events.
+- **Evidence (planned):** a bounded buffer of encoded frames provides the clip before an event.
+
+### Measured on this laptop
+
+RTX 4050 Laptop, yolo26s, 960x720 video with four people and a bus, target 10 frames per second. The test
+program ran on the same machine.
+
+| Cameras | Analysed per camera | Picture to tracks, median / p95 | CPU | GPU |
+|---|---|---|---|---|
+| 1 | 10 fps | 65 / 80 ms | 37% | 25% |
+| 4 | 10 fps | 123 / 160 ms | 52% | 28% |
+| 8 | 9 fps | 162 / 205 ms | 50% | 37% |
+| 16 | 5 fps | 149 / 192 ms | 39% | 37% |
+
+The vision process used about 2 GB of memory. Detector alone, 8 pictures per batch: yolo26n 117, yolo26s
+121 and yolo26m 75 pictures a second. On the processor, one picture at a time: yolo26n 11, yolo26s 5.
+Starting GPU work takes about 40 ms per batch whatever its size, so the smallest model is not faster.
+
+Accuracy on surveillance footage has **not** been measured. Phase 9 adds that with labelled data.
 
 ## 8. Correlation and priority (planned)
 
@@ -162,12 +194,14 @@ uncited claims are rejected.
 | 8 | Sidebar lists only working pages | A dead link is a false claim | The app looks smaller than the plan |
 | 9 | JPEG frames instead of WebRTC or HLS | Low delay, exact frame times for overlays, no media server | More bandwidth than H.264; revisit for remote sites |
 | 10 | Pipes between API and vision process | No open port and no orphan process | Both run on one machine until Redis is added |
+| 11 | Own ByteTrack instead of the library's | Correct numbers with several cameras, uneven frame rates, no AGPL code | We maintain it |
+| 12 | Path stored as JSON in the track | One row per track instead of one per position | Paths cannot be filtered by position in SQL |
 
 ## 11. Risks
 
 | Risk | Impact | Response |
 |---|---|---|
-| Ultralytics YOLO is AGPL-3.0 | Closed commercial distribution needs a paid licence | Keep the detector behind an interface; evaluate RT-DETR or YOLOX (Apache-2.0) |
+| Ultralytics YOLO is AGPL-3.0 | Distributing the application or offering it as a service means publishing its source or buying a licence | Accepted for research (22 December 2026). It sits behind one file; RT-DETR and YOLOX (Apache-2.0) are alternatives |
 | InsightFace pretrained weights are for non-commercial research | Blocks commercial face recognition | Module stays optional and isolated; decide in Phase 5 |
 | C: is nearly full | Windows, installers and temp files may fail | Scripts keep project files on D:; free space on C: |
 | 6 GB of GPU memory | Detector, pose and embeddings may not fit together | Load lazily, FP16, measure before adding cameras |

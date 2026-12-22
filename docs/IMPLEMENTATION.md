@@ -36,9 +36,15 @@
 
 ## Phase 3: core computer vision
 
-- [ ] YOLO detection service on CUDA, with CPU fallback and a decision on licensing
-- [ ] ByteTrack per camera, track history and expiry
-- [ ] Overlays, model registry, measured FPS and latency
+- [x] YOLO detection on CUDA with CPU fallback, shared by all cameras; nine object types
+- [x] Three model sizes, verified by checksum, chosen in System Settings
+- [x] Per camera: on or off, types, minimum confidence and analysed frame rate
+- [x] ByteTrack per camera, with occlusion handling, expiry and sessions
+- [x] Track history with paths, filter and retention
+- [x] Boxes, numbers, confidence, paths and counts over live video
+- [x] Detector health and measured speed on the Observability page
+- [~] Accuracy: checked on a photo and synthetic scenes only, not measured on surveillance footage
+- [ ] Zone membership of tracks (Phase 4, with zones)
 
 ## Phase 4: security detection
 
