@@ -21,6 +21,7 @@ os.environ.update(
     IG_STORAGE_DIR=str(folder),
     IG_AUTH_REQUESTS_PER_MINUTE="1000",
     IG_LOG_LEVEL="WARNING",
+    IG_ANALYTICS_MIN_TRACKS="1",
 )
 
 import cv2  # noqa: E402
@@ -69,6 +70,11 @@ library = Path(find_spec("ultralytics").submodule_search_locations[0])
 cv2.imwrite(
     str(footage / "portrait.jpg"), cv2.imread(str(library / "assets" / "zidane.jpg"))[:, 640:]
 )
+
+sheet = np.full((800, 1200, 3), 245, np.uint8)
+for box in ((60, 60, 560, 740), (560, 60, 1140, 400), (560, 400, 1140, 740)):
+    cv2.rectangle(sheet, box[:2], box[2:], (90, 90, 90), 8)
+cv2.imwrite(str(footage / "plan.png"), sheet)
 
 account = json.loads(Path(__file__).with_name("account.json").read_text())
 command.upgrade(Config(backend / "alembic.ini"), "head")

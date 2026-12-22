@@ -1,7 +1,7 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, Bell, CalendarClock, Cctv, ChevronDown, FileSearch, FileVideo, Footprints, KeyRound, LayoutDashboard, ListTree, LogOut, Menu, MonitorPlay, Route, ScrollText, Search, Settings, Share2, ShieldAlert,
+  Activity, Bell, CalendarClock, Cctv, ChevronDown, FileSearch, FileVideo, Flame, Footprints, KeyRound, LayoutDashboard, ListTree, LogOut, Map, Menu, MonitorPlay, Route, ScrollText, Search, Settings, Share2, ShieldAlert,
   SquareDashed, UserRound, UserRoundCheck, Users, Waypoints, X,
 } from "lucide-react";
 import Link from "next/link";
@@ -27,6 +27,8 @@ const NAV = [
     items: [
       { href: "/", label: "Command Center", icon: LayoutDashboard, needs: null },
       { href: "/live", label: "Live Surveillance", icon: MonitorPlay, needs: "cameras.view" },
+      { href: "/map", label: "Digital Twin", icon: Map, needs: "cameras.view" },
+      { href: "/movement", label: "Movement Analytics", icon: Flame, needs: "analytics.view" },
       { href: "/cameras", label: "Cameras", icon: Cctv, needs: "cameras.view" },
     ],
   },

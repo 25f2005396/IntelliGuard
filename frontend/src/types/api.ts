@@ -361,6 +361,42 @@ export type SearchResult = {
   incidents: Incident[];
   cameras: { camera_id: string | null; camera_name: string; events: number; last_event_at: string }[];
 };
+export type AreaKind = "restricted" | "monitored" | "other";
+export type Placement = { camera_id: string; x: number; y: number; direction: number; angle: number; reach: number };
+export type FloorArea = { name: string; kind: AreaKind; polygon: Point[]; zone_id: string | null };
+export type FloorPlan = {
+  id: string;
+  name: string;
+  level: number;
+  has_picture: boolean;
+  width: number | null;
+  height: number | null;
+  updated_at: string;
+  placements: Placement[];
+  areas: (FloorArea & { id: string })[];
+};
+export type MapState = {
+  incidents: { incident_id: string; number: number; title: string; priority: Severity; status: IncidentStatus; camera_id: string; area_id: string | null; last_event_at: string }[];
+  events: { event_id: string; incident_id: string | null; summary: string; severity: Severity; camera_id: string; area_id: string | null; occurred_at: string }[];
+};
+export type Movement24 = { hour: number; average: number | null; peak: number; observed_seconds: number };
+export type MovementTotals = {
+  since: string;
+  until: string;
+  observed_seconds: number;
+  tracks: number;
+  average: number | null;
+  peak: number;
+  columns: number;
+  rows: number;
+  dwell: number[];
+  visits: number[];
+  too_few: boolean;
+  hours: Movement24[];
+  zones: { zone_id: string; name: string; average: number; peak: number; visits: number; seconds_per_visit: number | null }[];
+};
+export type Heatmap = { camera_id: string; subject: "person" | "vehicle"; min_tracks: number; retention_days: number; current: MovementTotals; previous: MovementTotals | null };
+
 export type Source = { kind: "event" | "evidence" | "incident" | "track" | "camera" | "action" | "movement"; id: string; label: string; at: string | null };
 export type Statement = { text: string; basis: "fact" | "interpretation"; sources: Source[] };
 export type Analysis = {

@@ -43,7 +43,7 @@ test("a person in a restricted zone becomes an incident with evidence that is re
   const notified = await page.evaluate(() => localStorage.getItem("notified"));
   expect(notified).toMatch(/Restricted zone entry: Loading area, Depot: Person \d+/);
   await page.goto("/live");
-  await expect(page.getByRole("link", { name: "High alert" })).toBeVisible();
+  await expect(page.getByRole("figure").filter({ hasText: "Depot" }).getByRole("link", { name: "High alert" })).toBeVisible();
   await page.goto("/alerts");
   await page.getByRole("link", { name: /“Loading area”/ }).first().click();
 

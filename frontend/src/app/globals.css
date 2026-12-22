@@ -19,6 +19,10 @@
   --color-info: #72aaf2;
   --color-ok: #55c291;
 
+  /* Charts. Checked for colour blindness and contrast on the panel colour. */
+  --color-series-1: #3987e5;
+  --color-series-2: #d95926;
+
   --radius-sm: 3px;
   --radius-md: 5px;
 }
