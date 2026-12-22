@@ -24,16 +24,23 @@ export function DetectorNotice({ cameras }: { cameras: Camera[] }) {
     );
   if (detector?.state === "loading")
     return <p role="status" className="mb-4 text-[13px] text-muted">Loading the detection model…</p>;
+  if (detector?.pose_error && cameras.some((c) => c.is_enabled && c.detection.pose))
+    return (
+      <p role="alert" className="mb-4 rounded-md border border-high/50 bg-high/10 px-3 py-2 text-[13px]">
+        <strong className="font-semibold">Body joints are not estimated.</strong> {describeDetectorError(detector.pose_error)}
+      </p>
+    );
   return null;
 }
 
 export function OverlayButtons() {
-  const { boxes, paths, zones, toggle } = useOverlay();
+  const { boxes, paths, zones, skeletons, toggle } = useOverlay();
   const style = "text-muted aria-pressed:border-ink aria-pressed:text-ink";
   return (
     <div role="group" aria-label="Show on video" className="flex gap-2">
       <Button aria-pressed={boxes} onClick={() => toggle("boxes")} className={style}>Boxes</Button>
       <Button aria-pressed={paths} disabled={!boxes} onClick={() => toggle("paths")} className={style}>Paths</Button>
+      <Button aria-pressed={skeletons} disabled={!boxes} title="For cameras with body joints" onClick={() => toggle("skeletons")} className={style}>Skeletons</Button>
       <Button aria-pressed={zones} onClick={() => toggle("zones")} className={style}>Zones</Button>
     </div>
   );

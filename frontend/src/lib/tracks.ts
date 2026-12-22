@@ -6,6 +6,12 @@ export type LiveTrack = {
   /** x1, y1, x2, y2 as fractions of the picture. */
   box: [number, number, number, number];
   first_seen: number;
+  /** 17 joints: x and y as fractions of the picture, and confidence. */
+  pose?: [number, number, number][];
+  activity?: string | null;
+  with_person?: number;
+  /** An enrolled person this may be. Only sent to people who may know. */
+  name?: string;
 };
 export type TrackUpdate = { camera_id: string; session_id: string; captured_at: number; tracks: LiveTrack[] };
 type Listener = (update: TrackUpdate) => void;
@@ -90,12 +96,23 @@ export function countTracks(tracks: { class_name: string }[]): string {
   return [...counts].map(([name, n]) => `${n} ${n === 1 ? name : (PLURALS[name] ?? `${name}s`)}`).join(", ");
 }
 
+/** Pairs of joints, in the order that the pose model numbers them. */
+export const BONES = [[5, 7], [7, 9], [6, 8], [8, 10], [5, 6], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16]] as const;
+export const VISIBLE_JOINT = 0.4;
+
+/** For example "person 3, walking" or "backpack 5 with 3". */
+export function describeTrack({ class_name, number, activity, with_person, name }: LiveTrack): string {
+  if (name) return `maybe ${name}${activity ? `, ${activity}` : ""}`;
+  return `${class_name} ${number}${activity ? `, ${activity}` : ""}${with_person ? ` with ${with_person}` : ""}`;
+}
+
 /** Boxes are neutral on purpose: colours mean severity, and being seen is not an offence. */
 export function drawTracks(
   canvas: HTMLCanvasElement,
   picture: { width: number; height: number },
   tracks: LiveTrack[],
   paths: Paths | null,
+  skeletons = false,
 ) {
   const view = canvas.getBoundingClientRect();
   const scale = Math.min(view.width / picture.width, view.height / picture.height) * devicePixelRatio;
@@ -132,10 +149,25 @@ export function drawTracks(
   for (const { box } of tracks) {
     outline(() => context.rect(box[0] * width, box[1] * height, (box[2] - box[0]) * width, (box[3] - box[1]) * height), 2);
   }
+  if (skeletons)
+    for (const { pose } of tracks) {
+      if (!pose) continue;
+      const seen = BONES.map(([a, b]) => [pose[a]!, pose[b]!] as const).filter(([a, b]) => a[2] >= VISIBLE_JOINT && b[2] >= VISIBLE_JOINT);
+      if (!seen.length) continue;
+      outline(
+        () =>
+          seen.forEach(([a, b]) => {
+            context.moveTo(a[0] * width, a[1] * height);
+            context.lineTo(b[0] * width, b[1] * height);
+          }),
+        2,
+      );
+    }
   // Labels come last, so no box runs through them.
   const placed: Label[] = [];
-  for (const { box, class_name, number, confidence } of tracks) {
-    const text = `${class_name} ${number}  ${Math.round(confidence * 100)}%`;
+  for (const track of tracks) {
+    const { box, confidence } = track;
+    const text = `${describeTrack(track)}  ${Math.round(confidence * 100)}%`;
     const size = { width: context.measureText(text).width + 10 * unit, height: 18 * unit };
     const x = Math.max(0, Math.min(box[0] * width, width - size.width));
     const y = box[1] * height;

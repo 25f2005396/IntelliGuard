@@ -64,6 +64,7 @@ export function useLiveConnection(enabled: boolean) {
         if (message.channel === "camera.tracks") return deliverTracks(message.data);
         if (message.channel === "detector.status") return setDetector(message.data);
         if (message.channel === "events") return refresh("events", "incidents", "evidence");
+        if (message.channel === "associations") return refresh("movements");
         if (message.channel === "incidents") return refresh("incidents", "alerts");
         if (message.channel === "alerts") {
           const alert: Alert = message.data;

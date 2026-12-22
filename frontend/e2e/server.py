@@ -64,6 +64,11 @@ footage.mkdir(parents=True, exist_ok=True)
 write_footage(footage / "small.avi", 100, (640, 360), 0)
 write_footage(footage / "large.avi", 40, (1280, 720), 255)
 write_street(footage / "street.avi")
+library = Path(find_spec("ultralytics").submodule_search_locations[0])
+# The right half of the photo shows one person.
+cv2.imwrite(
+    str(footage / "portrait.jpg"), cv2.imread(str(library / "assets" / "zidane.jpg"))[:, 640:]
+)
 
 account = json.loads(Path(__file__).with_name("account.json").read_text())
 command.upgrade(Config(backend / "alembic.ini"), "head")

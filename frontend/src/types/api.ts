@@ -106,9 +106,11 @@ export type DetectorStatus = {
   batch_size: number | null;
   inference_ms: number | null;
   busy_percent: number | null;
+  pose: boolean;
+  pose_error: string | null;
 };
-export type DetectionOptions = { enabled: boolean; fps: number; confidence: number; classes: string[] };
-export type DetectionModel = { name: string; description: string; license: string; installed: boolean };
+export type DetectionOptions = { enabled: boolean; fps: number; confidence: number; classes: string[]; pose: boolean; faces: boolean };
+export type DetectionModel = { task: "detection" | "pose" | "faces"; name: string; description: string; license: string; installed: boolean };
 export type Track = {
   id: string;
   session_id: string;
@@ -151,6 +153,7 @@ export type CameraTest = { ok: boolean; error: string | null; width: number | nu
 export type HealthEntry = Pick<CameraStatus, "status" | "error" | "captured_fps" | "processed_fps" | "latency_ms"> & { observed_at: string };
 export type SurveillanceStatus = { total: number; enabled: number; online: number; cameras: CameraStatus[] };
 
+export type Joint = [x: number, y: number, confidence: number];
 export type Severity = "informational" | "low" | "medium" | "high" | "critical";
 /** x and y as fractions of the picture. */
 export type Point = [number, number];
@@ -166,11 +169,13 @@ type Rule = {
 };
 export type Zone = Rule & { kind: "restricted" | "monitored"; polygon: Point[]; dwell_seconds: number | null };
 export type Boundary = Rule & { line: [Point, Point]; direction: "both" | "forward" | "backward" };
+export type ActivityKind = "fall" | "running" | "sudden_movement" | "inactivity" | "unattended_item" | "item_removed";
+export type ActivityRule = Rule & { kind: ActivityKind; seconds: number | null; min_confidence: number };
 export type TimeWindow = { days: number[]; start: string; end: string };
 export type ScheduleException = { date: string; name: string; active: boolean };
 export type Schedule = { id: string; name: string; windows: TimeWindow[]; exceptions: ScheduleException[] };
 
-export type EventType = "zone_entry" | "loitering" | "boundary_crossing";
+export type EventType = "zone_entry" | "loitering" | "boundary_crossing" | ActivityKind;
 export type Evidence = {
   id: string;
   event_id: string;
@@ -216,6 +221,8 @@ export type SecurityEvent = {
     schedule: string | null;
     detected_at: number;
     dwell_seconds?: number;
+    /** The joints at that moment, 17 times x, y and confidence. */
+    skeleton?: Joint[] | null;
     limitations: string[];
   };
   evidence_status: "pending" | "ready" | "partial" | "failed" | "expired";
@@ -261,3 +268,46 @@ export type Incident = {
 };
 export type Activity = { id: string; kind: string; text: string; author_label: string; created_at: string };
 export type IncidentDetail = Incident & { events: SecurityEvent[]; activity: Activity[]; alerts: Alert[] };
+
+/** Two observations at different cameras that look alike. Never proof that it is the same person. */
+export type Review = "possible" | "confirmed" | "rejected";
+export type CameraLink = { id: string; from_camera_id: string; to_camera_id: string; min_seconds: number; max_seconds: number; both_ways: boolean };
+export type Movement = {
+  id: string;
+  from_camera: string;
+  from_number: number;
+  left_at: string;
+  to_camera: string;
+  to_number: number;
+  appeared_at: string;
+  colour_score: number;
+  time_score: number;
+  score: number;
+  status: Review;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+};
+export type Identity = {
+  id: string;
+  name: string;
+  reference: string;
+  consent_note: string;
+  consent_at: string;
+  expires_at: string;
+  is_active: boolean;
+  created_at: string;
+  portraits: number;
+};
+export type Sighting = {
+  id: string;
+  identity_id: string;
+  identity_name: string;
+  camera_id: string;
+  camera_name: string;
+  track_number: number;
+  seen_at: string;
+  similarity: number;
+  status: Review;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+};

@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { countTracks, deliverTracks, listenToTracks, onWatchedChange, Paths, placeLabel, type TrackUpdate } from "./tracks";
+import { countTracks, deliverTracks, describeTrack, listenToTracks, onWatchedChange, Paths, placeLabel, type TrackUpdate } from "./tracks";
 
 const update = (at: number, x: number, session = "s"): TrackUpdate => ({
   camera_id: "a",
@@ -38,6 +38,13 @@ test("counts read naturally", () => {
   expect(countTracks(named("person", "bus", "person"))).toBe("2 people, 1 bus");
   expect(countTracks(named("person", "car", "car"))).toBe("1 person, 2 cars");
   expect(countTracks([])).toBe("");
+});
+
+test("labels say what is known, and names stay a guess", () => {
+  const track = update(0, 0).tracks[0]!;
+  expect(describeTrack({ ...track, activity: "walking" })).toBe("person 1, walking");
+  expect(describeTrack({ ...track, class_name: "backpack", with_person: 4 })).toBe("backpack 1 with 4");
+  expect(describeTrack({ ...track, name: "Ada", activity: null })).toBe("maybe Ada");
 });
 
 test("labels never cover each other", () => {

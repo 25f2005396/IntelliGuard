@@ -39,7 +39,7 @@ export function CameraView({ camera, register, interrupted, fill }: {
   const clock = useRef<HTMLSpanElement>(null);
   const [hasPicture, setHasPicture] = useState(false);
   const overlay = useRef<HTMLCanvasElement>(null);
-  const { boxes, paths, zones: showZones } = useOverlay();
+  const { boxes, paths, zones: showZones, skeletons } = useOverlay();
   const [seen, setSeen] = useState("");
   const detects = camera.detection.enabled;
   const online = live.status === "online";
@@ -58,7 +58,7 @@ export function CameraView({ camera, register, interrupted, fill }: {
       if (!overlay.current || !picture) return;
       // Boxes that no longer belong to the picture would mislead.
       const current = newest && picture.captured_at - newest.captured_at < MAX_BOX_AGE ? newest.tracks : [];
-      drawTracks(overlay.current, picture, boxes ? current : [], paths ? trail : null);
+      drawTracks(overlay.current, picture, boxes ? current : [], paths ? trail : null, skeletons);
       setSeen(countTracks(current));
     };
     const stopTracks = detects
@@ -86,7 +86,7 @@ export function CameraView({ camera, register, interrupted, fill }: {
       stopTracks?.();
       stopVideo();
     };
-  }, [camera.id, register, workspace.timezone, boxes, paths, detects]);
+  }, [camera.id, register, workspace.timezone, boxes, paths, skeletons, detects]);
 
   const problem = !online
     ? (describeError(live.error) ?? { stopped: "This camera is off.", connecting: "Connecting…", ended: "The video has ended.", reconnecting: "Reconnecting…", online: "" }[live.status])

@@ -116,7 +116,7 @@ test("people are detected, tracked and shown with their history", async ({ page 
   await page.goto("/system");
   await expect(page.getByText("frames per second").first()).toBeVisible({ timeout: 15_000 });
   await page.goto("/settings");
-  await expect(page.getByRole("radio", { name: /yolo26s/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^yolo26s / })).toBeChecked();
   await page.goto("/cameras");
   await page.getByRole("button", { name: "Stop Bus stop" }).click();
 });

@@ -1,5 +1,5 @@
 import type { Tone } from "@/components/ui/display";
-import type { EventType, IncidentStatus, SecurityEvent, Severity } from "@/types/api";
+import type { ActivityKind, EventType, IncidentStatus, SecurityEvent, Severity } from "@/types/api";
 
 /** Most serious first. */
 export const SEVERITIES: Record<Severity, { label: string; tone: Tone }> = {
@@ -16,10 +16,25 @@ export const STATUSES: Record<IncidentStatus, string> = {
   resolved: "Resolved",
   false_positive: "False positive",
 };
+/** `seconds` is suggested as the limit. Null when the activity is a moment. */
+export const ACTIVITIES: Record<ActivityKind, { label: string; seconds: number | null; limit?: string; items?: boolean; about: string }> = {
+  fall: { label: "Possible fall", seconds: null, about: "Someone goes down quickly and stays down for a second." },
+  running: { label: "Running", seconds: 2, limit: "Report after running for, seconds", about: "Speed is estimated from the picture." },
+  inactivity: { label: "No movement", seconds: 60, limit: "Report after no movement for, seconds", about: "Someone stays in one place without moving. Working quietly looks the same." },
+  sudden_movement: { label: "Sudden movement", seconds: null, about: "Experimental. Arms or legs move very fast after a calm moment. It does not recognise fighting." },
+  unattended_item: { label: "Unattended item", seconds: 60, limit: "Report after standing alone for, seconds", items: true, about: "A bag, laptop or phone stays where it is with nobody close by." },
+  item_removed: { label: "Item removed", seconds: 5, limit: "Report after missing for, seconds", items: true, about: "A bag, laptop or phone that stood still is gone, and nothing covers its place." },
+};
+const ITEMS = ["backpack", "handbag", "suitcase", "laptop", "phone"];
+export const isItem = (name: string) => ITEMS.includes(name);
+/** These have no duration. */
+export const MOMENTS: EventType[] = ["boundary_crossing", "sudden_movement", "item_removed"];
+
 export const EVENT_TYPES: Record<EventType, string> = {
   zone_entry: "Restricted zone entry",
   loitering: "Loitering",
   boundary_crossing: "Boundary crossing",
+  ...(Object.fromEntries(Object.entries(ACTIVITIES).map(([key, { label }]) => [key, label])) as Record<ActivityKind, string>),
 };
 
 const options = <T extends string>(all: string, names: Record<T, string>) =>
@@ -40,7 +55,8 @@ export const GROUPING: Record<string, string> = {
 const END_REASONS: Record<string, string> = {
   left: "Left the zone",
   lost: "No longer visible",
-  rule_changed: "The zone was changed",
+  over: "It was over",
+  rule_changed: "The rule was changed",
   camera_stopped: "The camera stopped",
   unknown: "Unknown, the server stopped",
 };

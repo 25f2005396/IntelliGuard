@@ -7,7 +7,7 @@ import { useAction } from "@/hooks/use-action";
 import { useMe } from "@/hooks/use-me";
 import { fetchFile } from "@/lib/api";
 import { formatBytes, formatDateTime, formatSeconds } from "@/lib/format";
-import { describeEnd, describeEvidence, EVENT_TYPES, GROUPING } from "@/lib/security";
+import { describeEnd, describeEvidence, EVENT_TYPES, GROUPING, MOMENTS } from "@/lib/security";
 import type { Evidence, SecurityEvent } from "@/types/api";
 
 function DownloadButton({ item }: { item: Evidence }) {
@@ -73,14 +73,14 @@ export function EventView({ event }: { event: SecurityEvent }) {
           <Facts
             items={[
               ["Type", EVENT_TYPES[event.type]],
-              [event.type === "boundary_crossing" ? "Boundary" : "Zone", event.rule_name],
+              [event.type === "boundary_crossing" ? "Boundary" : event.type === "zone_entry" || event.type === "loitering" ? "Zone" : "Rule", event.rule_name],
               ["Schedule", event.details.schedule ?? "Always active"],
               ["Object", `${event.class_name}, number ${event.track_number}`],
               ["Detection confidence", `${Math.round(event.confidence * 100)}%`],
               ["Model", event.model],
               ["Time", time(event.occurred_at)],
               ["Reported after", `${Math.max(0, event.details.detected_at - Date.parse(event.occurred_at) / 1000).toFixed(1)} s`],
-              ...(event.type === "boundary_crossing"
+              ...(MOMENTS.includes(event.type)
                 ? []
                 : ([["Ended", event.ended_at ? `${describeEnd(event.end_reason)}, after ${formatSeconds(event.occurred_at, event.ended_at)}` : "Still going on"]] as [string, string][])),
               ...(event.grouped_by ? ([["Grouping", GROUPING[event.grouped_by]!]] as [string, string][]) : []),

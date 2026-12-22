@@ -1,8 +1,8 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, Bell, CalendarClock, Cctv, ChevronDown, FileVideo, KeyRound, LayoutDashboard, ListTree, LogOut, Menu, MonitorPlay, ScrollText, Settings, ShieldAlert,
-  SquareDashed, UserRound, Users, X,
+  Activity, Bell, CalendarClock, Cctv, ChevronDown, FileVideo, Footprints, KeyRound, LayoutDashboard, ListTree, LogOut, Menu, MonitorPlay, ScrollText, Settings, ShieldAlert,
+  SquareDashed, UserRound, UserRoundCheck, Users, Waypoints, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -37,12 +37,15 @@ const NAV = [
       { href: "/incidents", label: "Incidents", icon: ShieldAlert, needs: "incidents.view" },
       { href: "/events", label: "Events", icon: ListTree, needs: "incidents.view" },
       { href: "/evidence", label: "Evidence", icon: FileVideo, needs: "evidence.view" },
+      { href: "/movements", label: "Movements", icon: Waypoints, needs: "evidence.view" },
+      { href: "/identities", label: "Enrolled People", icon: UserRoundCheck, needs: "identities.view" },
     ],
   },
   {
     group: "Rules",
     items: [
       { href: "/zones", label: "Zones and Boundaries", icon: SquareDashed, needs: "cameras.view" },
+      { href: "/activities", label: "Activities", icon: Footprints, needs: "cameras.view" },
       { href: "/schedules", label: "Schedules", icon: CalendarClock, needs: "cameras.view" },
     ],
   },

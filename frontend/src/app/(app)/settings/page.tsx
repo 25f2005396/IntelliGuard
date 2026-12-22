@@ -12,6 +12,7 @@ import { useMe } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import type { DetectionModel, Workspace } from "@/types/api";
 
+type Faces = { face_recognition: boolean; face_threshold: number };
 const schema = z.object({
   organization_name: z.string().trim().min(1, "Enter a name").max(80, "Use at most 80 characters"),
   timezone: z.string(),
@@ -52,12 +53,12 @@ function SettingsForm({ initial, timezones, editable }: { initial: Workspace; ti
   );
 }
 
-function ModelForm({ current, models, editable }: { current: string; models: DetectionModel[]; editable: boolean }) {
+function ModelForm({ setting, hint, current, models, editable }: { setting: "detection_model" | "pose_model"; hint: string; current: string; models: DetectionModel[]; editable: boolean }) {
   const [name, setName] = useState(current);
   const save = useAction({
-    run: () => api("/settings", { method: "PATCH", body: { detection_model: name } }),
+    run: () => api("/settings", { method: "PATCH", body: { [setting]: name } }),
     refresh: ["settings", "audit"],
-    success: "Detection model changed",
+    success: "Model changed",
     quiet: true,
   });
   return (
@@ -70,10 +71,10 @@ function ModelForm({ current, models, editable }: { current: string; models: Det
     >
       <FormError>{save.error?.message}</FormError>
       <fieldset disabled={!editable} className="space-y-3">
-        <legend className="mb-3 text-[13px] text-muted">Used for all cameras. After a change, detection pauses for about half a minute while the model loads.</legend>
+        <legend className="mb-3 text-[13px] text-muted">{hint}</legend>
         {models.map((model) => (
           <label key={model.name} className="flex items-start gap-2.5">
-            <input type="radio" name="model" value={model.name} checked={name === model.name} disabled={!model.installed} onChange={() => setName(model.name)} className="mt-0.5 size-4 accent-info" />
+            <input type="radio" name={setting} value={model.name} checked={name === model.name} disabled={!model.installed} onChange={() => setName(model.name)} className="mt-0.5 size-4 accent-info" />
             <span>
               {model.name}
               <span className="block text-[13px] text-muted">{model.description}{!model.installed && ". Not installed"}</span>
@@ -82,6 +83,44 @@ function ModelForm({ current, models, editable }: { current: string; models: Det
         ))}
       </fieldset>
       {editable && <Button type="submit" variant="primary" disabled={name === current || save.isPending}>Change model</Button>}
+    </form>
+  );
+}
+
+function FacesForm({ initial, models, editable }: { initial: Faces; models: DetectionModel[]; editable: boolean }) {
+  const [on, setOn] = useState(initial.face_recognition);
+  const [threshold, setThreshold] = useState(String(Math.round(initial.face_threshold * 100)));
+  const save = useAction({
+    run: () => api("/settings", { method: "PATCH", body: { face_recognition: on, face_threshold: Number(threshold) / 100 } }),
+    refresh: ["settings", "audit"],
+    success: "Settings saved",
+    quiet: true,
+  });
+  const missing = models.some((m) => !m.installed);
+  const valid = Number(threshold) >= 35 && Number(threshold) <= 90;
+  const changed = on !== initial.face_recognition || Number(threshold) !== Math.round(initial.face_threshold * 100);
+  return (
+    <form
+      className="max-w-md space-y-4 p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) save.mutate();
+      }}
+    >
+      <p className="text-[13px] text-muted">
+        Compares faces with people who were enrolled with their consent. It is optional, and nothing else depends on it. Faces of others are not stored, and matches are suggestions that never raise an alert.
+      </p>
+      <FormError>{save.error?.message}</FormError>
+      <fieldset disabled={!editable} className="space-y-4">
+        <label className="flex items-center gap-2.5">
+          <input type="checkbox" checked={on} disabled={missing && !on} onChange={(e) => setOn(e.target.checked)} className="size-4 accent-info" />
+          Recognise enrolled people{missing && ". The face models are not installed"}
+        </label>
+        <Field label="Minimum similarity, %" hint="Higher means fewer wrong names, but more misses." error={valid ? undefined : "Use 35 to 90"}>
+          {(p) => <Input {...p} value={threshold} onChange={(e) => setThreshold(e.target.value)} type="number" min={35} max={90} />}
+        </Field>
+        {editable && <Button type="submit" variant="primary" disabled={!changed || save.isPending}>Save face settings</Button>}
+      </fieldset>
     </form>
   );
 }
@@ -127,12 +166,12 @@ export default function SettingsPage() {
   const query = useQuery({
     queryKey: ["settings"],
     queryFn: async () => {
-      const [{ detection_model, organization_name, timezone, ...recording }, timezones, models] = await Promise.all([
-        api<Workspace & Recording & { detection_model: string }>("/settings"),
+      const [{ detection_model, pose_model, face_recognition, face_threshold, organization_name, timezone, ...recording }, timezones, models] = await Promise.all([
+        api<Workspace & Recording & Faces & { detection_model: string; pose_model: string }>("/settings"),
         api<string[]>("/settings/timezones"),
         api<DetectionModel[]>("/models"),
       ]);
-      return { settings: { organization_name, timezone }, recording, detection_model, timezones, models };
+      return { settings: { organization_name, timezone }, recording, detection_model, pose_model, faces: { face_recognition, face_threshold }, timezones, models };
     },
   });
   return (
@@ -149,7 +188,13 @@ export default function SettingsPage() {
               <RecordingForm initial={data.recording} editable={editable} />
             </Panel>
             <Panel title="Detection model">
-              <ModelForm key={data.detection_model} current={data.detection_model} models={data.models} editable={editable} />
+              <ModelForm key={data.detection_model} current={data.detection_model} models={data.models.filter((m) => m.task === "detection")} editable={editable} setting="detection_model" hint="Used for all cameras. After a change, detection pauses for about half a minute while the model loads." />
+            </Panel>
+            <Panel title="Pose model">
+              <ModelForm key={data.pose_model} current={data.pose_model} models={data.models.filter((m) => m.task === "pose")} editable={editable} setting="pose_model" hint="Estimates body joints, for cameras where this is switched on or needed by a rule." />
+            </Panel>
+            <Panel title="Face recognition">
+              <FacesForm key={JSON.stringify(data.faces)} initial={data.faces} models={data.models.filter((m) => m.task === "faces")} editable={editable} />
             </Panel>
           </div>
         )}

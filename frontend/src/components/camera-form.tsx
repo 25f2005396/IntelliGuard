@@ -26,6 +26,8 @@ const schema = z
     detect_fps: z.coerce.number<string | number>().int().min(1, "Use 1 to 30").max(30, "Use 1 to 30"),
     confidence: z.coerce.number<string | number>().min(15, "Use 15 to 95").max(95, "Use 15 to 95"),
     classes: z.array(z.string()),
+    pose: z.boolean(),
+    faces: z.boolean(),
     kind: z.enum(["keep", "webcam", "network", "video"]),
     index: z.coerce.number<string | number>().int().min(0, "Use 0 to 15").max(15, "Use 0 to 15"),
     url: z.string().trim(),
@@ -125,6 +127,8 @@ export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose
       detect_fps: camera?.detection.fps ?? 10,
       confidence: Math.round((camera?.detection.confidence ?? 0.4) * 100),
       classes: camera?.detection.classes ?? ["person"],
+      pose: camera?.detection.pose ?? false,
+      faces: camera?.detection.faces ?? false,
       kind: camera ? "keep" : "webcam",
       index: 0,
       url: "",
@@ -148,7 +152,7 @@ export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose
     run: (v) => {
       const { name, location, target_fps } = v;
       const body = { name, location, target_fps, group_id: v.group_id || null, schedule_id: v.schedule_id || null, max_width: Number(v.max_width), source: toSource(v),
-        detection: { enabled: v.detect, fps: v.detect_fps, confidence: v.confidence / 100, classes: v.classes.length ? v.classes : ["person"] },
+        detection: { enabled: v.detect, fps: v.detect_fps, confidence: v.confidence / 100, classes: v.classes.length ? v.classes : ["person"], pose: v.pose, faces: v.faces },
       };
       return camera
         ? api(`/cameras/${camera.id}`, { method: "PUT", body })
@@ -269,6 +273,22 @@ export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose
                 <Field label="Analysed frames per second" hint="Below 5, people who move fast may get a new number." error={errors.detect_fps?.message}>
                   {(p) => <Input {...p} {...register("detect_fps")} type="number" min={1} max={30} />}
                 </Field>
+              </div>
+              <div className="space-y-2">
+                <label className="flex items-start gap-2.5">
+                  <input type="checkbox" {...register("pose")} className="mt-0.5 size-4 accent-info" />
+                  <span>
+                    Estimate body joints
+                    <span className="block text-[13px] text-muted">Shows skeletons and makes activities more reliable. Needs more GPU time. Rules for falls and sudden movement use it in any case.</span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2.5">
+                  <input type="checkbox" {...register("faces")} className="mt-0.5 size-4 accent-info" />
+                  <span>
+                    Look for enrolled people
+                    <span className="block text-[13px] text-muted">Has an effect only while face recognition is on in System Settings. Other faces are not stored.</span>
+                  </span>
+                </label>
               </div>
               <Field label="When zones and boundaries apply" hint="Each zone and boundary can also have its own schedule.">
                 {(p) => (
