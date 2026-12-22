@@ -9,7 +9,6 @@ from pydantic import AwareDatetime
 
 from app.api.deps import AppRuntime, Db, Paging, requires
 from app.core.permissions import Perm
-from app.models import DetectionEvent
 from app.schemas.common import Page, PageParams
 from app.schemas.security import (
     ActivityOut,
@@ -44,15 +43,6 @@ EvidenceManager = Annotated[Actor, Depends(requires(Perm.EVIDENCE_MANAGE))]
 PRIVATE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
-def _event_out(event: DetectionEvent, actor: Actor) -> EventOut:
-    result = EventOut.model_validate(event)
-    return (
-        result
-        if Perm.EVIDENCE_VIEW in actor.permissions
-        else result.model_copy(update={"evidence": []})
-    )
-
-
 def _detail(db: Db, actor: Actor, incident_id: uuid.UUID) -> IncidentDetailOut:
     db.expire_all()
     incident = incident_service.get_incident(db, incident_id)
@@ -60,7 +50,10 @@ def _detail(db: Db, actor: Actor, incident_id: uuid.UUID) -> IncidentDetailOut:
     alerts, _ = incident_service.list_alerts(db, PageParams(page_size=100), incident_id=incident_id)
     return IncidentDetailOut(
         **summary.model_dump(),
-        events=[_event_out(e, actor) for e in incident_service.events_of(db, incident_id)],
+        events=[
+            incident_service.event_out(e, actor)
+            for e in incident_service.events_of(db, incident_id)
+        ],
         activity=[
             ActivityOut.model_validate(a) for a in incident_service.activity_of(db, incident_id)
         ],
@@ -86,7 +79,7 @@ def list_events(
         db, paging, camera_id=camera_id, kind=type, severity=severity, since=since, until=until
     )
     return Page(
-        items=[_event_out(e, actor) for e in rows],
+        items=[incident_service.event_out(e, actor) for e in rows],
         total=total,
         page=paging.page,
         page_size=paging.page_size,
@@ -95,7 +88,7 @@ def list_events(
 
 @router.get("/events/{event_id}")
 def get_event(event_id: uuid.UUID, actor: Viewer, db: Db) -> EventOut:
-    return _event_out(incident_service.get_event(db, event_id), actor)
+    return incident_service.event_out(incident_service.get_event(db, event_id), actor)
 
 
 # Alerts

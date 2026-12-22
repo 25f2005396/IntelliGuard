@@ -19,8 +19,15 @@ from app.schemas.intelligence import (
     MissedIn,
     RelationshipOut,
 )
+from app.schemas.search import AnalysisOut, SearchIn, SearchOut
 from app.schemas.security import EventType, FeedbackOut, Verdict
-from app.services import anomaly_service, correlation_service, feedback_service
+from app.services import (
+    anomaly_service,
+    correlation_service,
+    feedback_service,
+    investigation_service,
+    search_service,
+)
 from app.services.context import Actor
 
 router = APIRouter(tags=["intelligence"])
@@ -37,6 +44,18 @@ def list_relationships(
     rows, total = correlation_service.relationships(db, paging, incident_id)
     items = [RelationshipOut.model_validate(r) for r in rows]
     return Page(items=items, total=total, page=paging.page, page_size=paging.page_size)
+
+
+@router.post("/intelligence/search")
+def search(data: SearchIn, actor: Viewer, db: Db) -> SearchOut:
+    """Turns a question into filters, says which, and returns only stored records that match."""
+    return search_service.search(db, actor, data)
+
+
+@router.get("/intelligence/incidents/{incident_id}/analysis")
+def analyse_incident(incident_id: uuid.UUID, actor: Viewer, db: Db) -> AnalysisOut:
+    """What is known about an incident. Each statement names the records it comes from."""
+    return investigation_service.analyse(db, actor, incident_id)
 
 
 @router.get("/correlation-rules")

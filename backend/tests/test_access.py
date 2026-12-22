@@ -88,6 +88,8 @@ MATRIX = [
     ("GET", "/feedback", EVERYONE),
     ("POST", "/feedback/missed", CONTROL),
     ("GET", "/intelligence/correlations", EVERYONE),
+    ("POST", "/intelligence/search", EVERYONE),
+    ("GET", f"/intelligence/incidents/{ANY}/analysis", EVERYONE),
     ("GET", "/correlation-rules", EVERYONE),
     ("POST", "/correlation-rules", {"security_admin"}),
     ("PUT", f"/correlation-rules/{ANY}", {"security_admin"}),

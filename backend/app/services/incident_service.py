@@ -25,7 +25,7 @@ from app.models.identity import role_permissions
 from app.models.security import SEVERITIES
 from app.rules.priority import Assessment, level_of
 from app.schemas.common import PageParams
-from app.schemas.security import AlertOut, AlertSummaryOut, IncidentIn, IncidentOut
+from app.schemas.security import AlertOut, AlertSummaryOut, EventOut, IncidentIn, IncidentOut
 from app.services import audit_service
 from app.services.context import Actor
 
@@ -80,6 +80,13 @@ def get_event(db: Session, event_id: uuid.UUID) -> DetectionEvent:
     if event is None:
         raise NotFound("This event no longer exists.")
     return event
+
+
+def event_out(event: DetectionEvent, actor: Actor) -> EventOut:
+    result = EventOut.model_validate(event)
+    if Perm.EVIDENCE_VIEW in actor.permissions:
+        return result
+    return result.model_copy(update={"evidence": []})
 
 
 def list_incidents(
