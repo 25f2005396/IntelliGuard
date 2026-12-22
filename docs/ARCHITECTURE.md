@@ -290,12 +290,32 @@ are tested on constructed scenes only.
 Simulated paths are much tidier than real ones, so expect worse results at a real site. The page shows the
 measured share for each camera and what people judged.
 
-## 10. Language features (planned)
+## 10. Search in plain language and the investigator
 
-Text becomes a validated Pydantic filter object, which runs through the same repository functions and
-permission checks as the normal API. A model never writes SQL. A deterministic parser is the baseline,
-so search works offline; an LLM provider is optional. Investigator output must cite record IDs, and
-uncited claims are rejected.
+- **Search** (`rules/language.py`, `services/search_service.py`). A question in English becomes a validated
+  `SearchFilters` object by fixed rules. Only that object reaches the database, through SQLAlchemy and the usual
+  permission checks. The page shows every filter in words, and each can be removed.
+- Names of cameras, zones and rules are recognised, also in similar form ("laboratory" for a zone called Lab).
+  A place that does not exist is said, and nothing is searched, because results that ignore part of the
+  question would mislead.
+- "After 10 PM" without a date means every day from 22:00 to 06:00. A date like 05.12.2026 is day, month, year.
+- Remaining words rank incidents by how similar parts of words are to titles, descriptions, notes and event
+  texts (TF-IDF). This finds "unloading" for "unload", but not synonyms.
+- **Investigator** (`services/investigation_service.py`). Builds summary, timeline, observations, rules, related
+  incidents and next steps from records at the moment of asking. The schema refuses a statement without a
+  source. Facts and interpretations are separate, and evidence appears only for people who may see it.
+- **No language model is used.** None is installed here, and the requirements are met without one. One could
+  later produce the same `SearchFilters` object, which would be validated in the same way.
+
+### Measured on this laptop, with 100,000 events and 5,000 incidents in SQLite
+
+| What | Time |
+|---|---|
+| Questions about events with a date or place | 57 to 107 ms |
+| Questions about incidents or cameras over all events | 530 to 590 ms |
+| Analysis of an incident with 20 events | 43 ms |
+
+At most 50,000 records are looked through for one question; the page says so when that happens.
 
 ## 11. Decisions
 
@@ -322,6 +342,7 @@ uncited claims are rejected.
 | 19 | Colour histograms instead of a re-identification network | No extra model, 0.2 ms, easy to explain | Confuses people who dress alike |
 | 20 | Nearest neighbours instead of an Isolation Forest for unusual movement | Found movement that differs in one way only, which the forest missed; no randomness | Keeps the numbers of up to 5000 tracks |
 | 21 | Links between events carry a reason, not a score | They follow from rules, so a probability would be invented | None |
+| 22 | Fixed rules instead of a language model for search and analysis | Works offline, always the same answer, cannot invent anything | Understands only the phrases it knows; English only |
 
 ## 12. Risks
 

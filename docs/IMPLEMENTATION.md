@@ -89,7 +89,13 @@
 
 ## Phase 7: language features
 
-- [ ] Structured natural-language search, evidence-grounded investigator
+- [x] Questions in English become visible, removable and validated filters: camera, zone or rule, type, date and
+      time, status, severity, evidence, kind and number of object, words
+- [x] The five example questions of the specification, each covered by a test
+- [x] Ranking of incidents by their descriptions
+- [~] Meaning beyond similar words (synonyms): not covered, no language model is installed
+- [x] Investigator with summary, timeline, cameras, observations, rules, confidence, related incidents,
+      evidence references and next steps; every statement names its records
 
 ## Phase 8: digital twin
 
