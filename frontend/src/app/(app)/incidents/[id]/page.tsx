@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { EventView } from "@/components/event-view";
+import { IncidentGraph } from "@/components/incident-graph";
 import { Handling, StatusActions } from "@/components/incident-actions";
 import { SeverityLabel, StatusLabel } from "@/components/security";
 import { Empty, Facts, PageHeader, Panel, QueryView } from "@/components/ui/display";
@@ -22,7 +23,11 @@ function Details({ incident }: { incident: IncidentDetail }) {
       <title>{`Incident ${incident.number} · IntelliGuard X`}</title>
       <PageHeader title={incident.title} description={`Incident ${incident.number}, ${incident.camera_name}`} actions={<StatusActions incident={incident} />} />
       <div className="grid items-start gap-4 xl:grid-cols-[1fr_22rem]">
-        <div className="min-w-0 space-y-4">{event ? <EventView key={event.id} event={event} /> : <Panel><Empty title="The events were removed after their retention period" /></Panel>}</div>
+        <div className="min-w-0 space-y-4">
+          {incident.description && <Panel title="Description"><p className="whitespace-pre-wrap break-words p-4">{incident.description}</p></Panel>}
+          {events.length > 1 && <IncidentGraph incidentId={incident.id} events={events} chosen={event?.id ?? null} onChoose={setChosen} />}
+          {event ? <EventView key={event.id} event={event} /> : <Panel><Empty title={incident.opened_by ? "This incident was opened by hand and has no events" : "The events were removed after their retention period"} /></Panel>}
+        </div>
         <div className="min-w-0 space-y-4">
           <Panel title="Incident">
             <div className="space-y-3 p-4">
@@ -35,7 +40,19 @@ function Details({ incident }: { incident: IncidentDetail }) {
                   ["Last event", time(incident.last_event_at)],
                 ]}
               />
-              <p className="text-[13px] text-muted">{incident.priority_reason}</p>
+              {incident.priority_set_by && <p className="text-[13px]">{incident.priority_reason}</p>}
+              {incident.priority_factors.length > 0 && (
+                <div className="border-t border-line pt-3 text-[13px]">
+                  <h3 className="mb-1 font-medium">{incident.priority_set_by ? "Calculated instead" : "How the priority was calculated"}: {incident.priority_score} of 100</h3>
+                  <ul className="space-y-0.5 text-muted">
+                    {incident.priority_factors.map(([text, points]) => (
+                      <li key={text} className="flex justify-between gap-3"><span>{text}</span><span className="tabular-nums">{points > 0 ? `+${points}` : points}</span></li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-muted">From 20 low, 40 medium, 60 high, 80 critical. Detection confidence is not part of it.</p>
+                </div>
+              )}
+              {!incident.priority_set_by && !incident.priority_factors.length && <p className="text-[13px] text-muted">{incident.priority_reason}</p>}
             </div>
           </Panel>
           <Panel title={`Events, ${incident.event_count}`}>

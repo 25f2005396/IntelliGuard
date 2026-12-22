@@ -73,6 +73,15 @@ const ACTIONS: Record<string, string> = {
   "schedules.create": "Added schedule",
   "schedules.update": "Edited schedule",
   "schedules.delete": "Removed schedule",
+  "incidents.create": "Opened incident by hand",
+  "incidents.priority": "Changed incident priority",
+  "correlation_rules.create": "Added correlation rule",
+  "correlation_rules.update": "Edited correlation rule",
+  "correlation_rules.delete": "Removed correlation rule",
+  "anomalies.calibrate": "Set movement baseline",
+  "anomalies.settings": "Changed unusual movement settings",
+  "feedback.judge": "Judged event",
+  "feedback.missed": "Reported missed event",
   "incidents.status": "Changed incident status",
   "incidents.acknowledge_alert": "Acknowledged alert",
   "incidents.note": "Added note",
@@ -91,6 +100,11 @@ export function describeAction(action: string, outcome: "success" | "failure"): 
   return (outcome === "failure" && FAILED[action]) || ACTIONS[action] || action;
 }
 
+const plain = (value: unknown): string =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.entries(value).map(([key, v]) => `${key.replaceAll("_", " ")} ${v}`).join(", ") || "none"
+    : String(value ?? "none");
+
 /** Turns audit details such as {"role": {"from": "a", "to": "b"}} into text. */
 export function describeDetails(details: Record<string, unknown>): string {
   return Object.entries(details)
@@ -98,7 +112,7 @@ export function describeDetails(details: Record<string, unknown>): string {
     .map(([key, value]) => {
       const name = key.replaceAll("_", " ");
       if (value && typeof value === "object" && "from" in value && "to" in value)
-        return `${name}: ${value.from ?? "none"} → ${value.to ?? "none"}`;
+        return `${name}: ${plain(value.from)} → ${plain(value.to)}`;
       return `${name}: ${Array.isArray(value) ? value.join(", ") : String(value).replaceAll("_", " ")}`;
     })
     .join("; ");
@@ -115,6 +129,20 @@ export function describeDevice(userAgent: string | null): string {
       ([token]) => userAgent.includes(token!),
     )?.[1] ?? "unknown system";
   return `${browser} on ${system}`;
+}
+
+/** For datetime-local fields: the time as clocks in that timezone show it. */
+export function toLocal(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "medium" }).format(date).replace(" ", "T");
+}
+
+/** The moment at which clocks in that timezone show this time. */
+export function fromLocal(local: string, timeZone: string): string {
+  const wanted = Date.parse(`${local}Z`);
+  let guess = wanted;
+  // The second round corrects the hours around a change of the clocks.
+  for (let i = 0; i < 2; i++) guess += wanted - Date.parse(`${toLocal(new Date(guess), timeZone)}Z`);
+  return new Date(guess).toISOString();
 }
 
 /** For short periods: "4.2 s" or "3 min 20 s". */

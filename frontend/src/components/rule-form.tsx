@@ -19,6 +19,7 @@ const schema = z
     limit: z.string().regex(/^\d*$/, "Use whole seconds"),
     classes: z.array(z.string()).min(1, "Choose at least one type"),
     severity: z.string(),
+    importance: z.enum(["low", "normal", "high"]),
     schedule: z.string(),
     is_enabled: z.boolean(),
   })
@@ -47,6 +48,7 @@ export function RuleForm({ camera, rule, draft, onDraft, onClose }: {
       limit: rule && "kind" in rule && rule.dwell_seconds ? String(rule.dwell_seconds) : "",
       classes: rule?.classes ?? (camera.detection.classes.includes("person") ? ["person"] : camera.detection.classes),
       severity: rule?.severity ?? "medium",
+      importance: rule && "kind" in rule ? rule.importance : "normal",
       schedule: rule?.schedule_id ?? rule?.schedule_mode ?? "camera",
       is_enabled: rule?.is_enabled ?? true,
     },
@@ -63,7 +65,7 @@ export function RuleForm({ camera, rule, draft, onDraft, onClose }: {
         schedule_mode: own ? "own" : v.schedule,
         schedule_id: own ? v.schedule : null,
         ...(isZone
-          ? { kind: v.kind, polygon: draft.points, dwell_seconds: Number(v.limit) || null }
+          ? { kind: v.kind, polygon: draft.points, dwell_seconds: Number(v.limit) || null, importance: v.importance }
           : { line: draft.points, direction: draft.direction }),
       };
       const path = isZone ? "/zones" : "/boundaries";
@@ -141,13 +143,24 @@ export function RuleForm({ camera, rule, draft, onDraft, onClose }: {
           <p className="mt-1.5 text-[13px] text-muted">These are the types that this camera detects.</p>
         )}
       </fieldset>
-      <Field label="Severity" hint="Sets the priority of the incident. Informational events are only recorded.">
+      <Field label="Severity" hint="The basis for the priority of the incident. Informational events are only recorded.">
         {(p) => (
           <Select {...p} {...register("severity")}>
             {Object.entries(SEVERITIES).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
           </Select>
         )}
       </Field>
+      {isZone && (
+        <Field label="Importance of this place" hint="Raises or lowers the priority of incidents here by 10 of 100 points.">
+          {(p) => (
+            <Select {...p} {...register("importance")}>
+              <option value="low">Low</option>
+              <option value="normal">Normal</option>
+              <option value="high">High</option>
+            </Select>
+          )}
+        </Field>
+      )}
       <Field label="When it applies">
         {(p) => (
           // Remounted once the schedules arrive, so that the current one is selected.

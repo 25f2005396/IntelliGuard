@@ -1,7 +1,10 @@
 "use client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { OpenIncidentDialog } from "@/components/incident-actions";
 import { IncidentTable } from "@/components/incident-table";
+import { Button } from "@/components/ui/button";
 import { Empty, PageHeader, Pagination, Panel, QueryView } from "@/components/ui/display";
 import { Filter, Input } from "@/components/ui/form";
 import { useAllCameras } from "@/hooks/use-cameras";
@@ -15,6 +18,8 @@ const START = { status: "open", priority: "", camera_id: "", mine: "", search: "
 export default function IncidentsPage() {
   const { can } = useMe();
   const cameras = useAllCameras(can("cameras.view"));
+  const router = useRouter();
+  const [opening, setOpening] = useState(false);
   const [filters, setFilters] = useState(START);
   const change = (patch: Partial<typeof filters>) => setFilters((f) => ({ ...f, page: 1, ...patch }));
   const query = useQuery({
@@ -26,7 +31,8 @@ export default function IncidentsPage() {
   return (
     <>
       <title>Incidents · IntelliGuard X</title>
-      <PageHeader title="Incidents" description="Related events are grouped here. They are automatic observations until a person confirms them." />
+      <PageHeader title="Incidents" description="Related events are grouped here. They are automatic observations until a person confirms them." actions={can("incidents.manage") && <Button onClick={() => setOpening(true)}>Open an incident</Button>} />
+      {opening && <OpenIncidentDialog onClose={() => setOpening(false)} onCreated={(id) => router.push(`/incidents/${id}`)} />}
       <Panel>
         <div className="flex flex-wrap gap-2 border-b border-line p-3">
           <Input type="search" aria-label="Search" placeholder="Title, camera or number" value={filters.search} onChange={(e) => change({ search: e.target.value })} className="w-56" />

@@ -1,7 +1,7 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, Bell, CalendarClock, Cctv, ChevronDown, FileVideo, Footprints, KeyRound, LayoutDashboard, ListTree, LogOut, Menu, MonitorPlay, ScrollText, Settings, ShieldAlert,
+  Activity, Bell, CalendarClock, Cctv, ChevronDown, FileVideo, Footprints, KeyRound, LayoutDashboard, ListTree, LogOut, Menu, MonitorPlay, Route, ScrollText, Settings, Share2, ShieldAlert,
   SquareDashed, UserRound, UserRoundCheck, Users, Waypoints, X,
 } from "lucide-react";
 import Link from "next/link";
@@ -36,6 +36,8 @@ const NAV = [
       { href: "/alerts", label: "Alerts", icon: Bell, needs: "incidents.view" },
       { href: "/incidents", label: "Incidents", icon: ShieldAlert, needs: "incidents.view" },
       { href: "/events", label: "Events", icon: ListTree, needs: "incidents.view" },
+      { href: "/correlation", label: "Event Correlation", icon: Share2, needs: "incidents.view" },
+      { href: "/anomalies", label: "Unusual Movement", icon: Route, needs: "incidents.view" },
       { href: "/evidence", label: "Evidence", icon: FileVideo, needs: "evidence.view" },
       { href: "/movements", label: "Movements", icon: Waypoints, needs: "evidence.view" },
       { href: "/identities", label: "Enrolled People", icon: UserRoundCheck, needs: "identities.view" },

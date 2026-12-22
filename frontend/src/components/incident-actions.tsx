@@ -4,12 +4,14 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Panel } from "@/components/ui/display";
-import { Field, FormError, Select, Textarea } from "@/components/ui/form";
+import { Field, FormError, Input, Select, Textarea } from "@/components/ui/form";
 import { useAction } from "@/hooks/use-action";
+import { useAllCameras } from "@/hooks/use-cameras";
 import { useMe } from "@/hooks/use-me";
 import { api } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
-import type { Incident, IncidentDetail, IncidentStatus, Person } from "@/types/api";
+import { formatDateTime, fromLocal, toLocal } from "@/lib/format";
+import { SEVERITIES } from "@/lib/security";
+import type { Incident, IncidentDetail, IncidentStatus, Person, Severity } from "@/types/api";
 
 const refresh = ["incidents", "alerts", "audit"];
 const CLOSING = {
@@ -81,6 +83,76 @@ export function StatusActions({ incident }: { incident: Incident }) {
   );
 }
 
+/** A person's decision goes before the calculated priority. */
+export function PriorityControl({ incident }: { incident: Incident }) {
+  const save = useAction<Severity | null>({
+    run: (priority) => api(`/incidents/${incident.id}/priority`, { method: "PUT", body: { priority } }),
+    refresh,
+    success: "Priority saved",
+  });
+  if (!useMe().can("incidents.manage")) return null;
+  return (
+    <div className="space-y-2">
+      <Field label="Priority">
+        {(p) => (
+          <Select {...p} value={incident.priority} disabled={save.isPending} onChange={(e) => save.mutate(e.target.value as Severity)}>
+            {Object.entries(SEVERITIES).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+          </Select>
+        )}
+      </Field>
+      {incident.priority_set_by && incident.priority_factors.length > 0 && <Button disabled={save.isPending} onClick={() => save.mutate(null)}>Use calculated priority</Button>}
+    </div>
+  );
+}
+
+export function OpenIncidentDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
+  const { can, workspace } = useMe();
+  const cameras = useAllCameras(can("cameras.view"));
+  const [draft, setDraft] = useState(() => ({ title: "", description: "", priority: "medium", camera_id: "", occurred_at: toLocal(new Date(), workspace.timezone) }));
+  const change = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const save = useAction<void, IncidentDetail>({
+    run: () => api("/incidents", { method: "POST", body: { ...draft, title: draft.title.trim(), camera_id: draft.camera_id || null, occurred_at: fromLocal(draft.occurred_at, workspace.timezone) } }),
+    refresh,
+    onSuccess: ({ id }) => onCreated(id),
+    quiet: true,
+  });
+  return (
+    <Dialog open onClose={onClose} title="Open an incident" description="For something that people noticed and the software did not.">
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <FormError>{save.error?.message}</FormError>
+        <Field label="Title">{(p) => <Input {...p} required maxLength={200} autoComplete="off" value={draft.title} onChange={(e) => change({ title: e.target.value })} />}</Field>
+        <Field label="Description" hint="Optional">{(p) => <Textarea {...p} rows={3} maxLength={4000} value={draft.description} onChange={(e) => change({ description: e.target.value })} />}</Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Priority">
+            {(p) => <Select {...p} value={draft.priority} onChange={(e) => change({ priority: e.target.value })}>{Object.entries(SEVERITIES).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}</Select>}
+          </Field>
+          <Field label="Camera">
+            {(p) => (
+              <Select {...p} value={draft.camera_id} onChange={(e) => change({ camera_id: e.target.value })}>
+                <option value="">None</option>
+                {cameras.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            )}
+          </Field>
+        </div>
+        <Field label="When it happened" hint={workspace.timezone}>
+          {(p) => <Input {...p} type="datetime-local" step={1} required value={draft.occurred_at} onChange={(e) => change({ occurred_at: e.target.value })} />}
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={!draft.title.trim() || save.isPending}>Open incident</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 export function Handling({ incident }: { incident: IncidentDetail }) {
   const { can, user, workspace } = useMe();
   const manage = can("incidents.manage");
@@ -106,6 +178,7 @@ export function Handling({ incident }: { incident: IncidentDetail }) {
     <>
       <Panel title="Handling">
         <div className="space-y-4 p-4">
+          <PriorityControl key={incident.priority} incident={incident} />
           {manage ? (
             <div className="space-y-2">
               <Field label="Assigned to">
@@ -154,7 +227,7 @@ export function Handling({ incident }: { incident: IncidentDetail }) {
             </li>
           ))}
           <li className="px-4 py-2.5">
-            <p>Opened automatically</p>
+            <p>{incident.opened_by ? `Opened by ${incident.opened_by}` : "Opened automatically"}</p>
             <p className="text-[13px] text-muted">{formatDateTime(incident.first_event_at, workspace.timezone)}</p>
           </li>
         </ol>

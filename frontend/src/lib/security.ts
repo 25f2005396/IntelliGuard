@@ -1,5 +1,5 @@
 import type { Tone } from "@/components/ui/display";
-import type { ActivityKind, EventType, IncidentStatus, SecurityEvent, Severity } from "@/types/api";
+import type { ActivityKind, CorrelationRule, EventType, IncidentStatus, Relationship, SecurityEvent, Severity, Verdict } from "@/types/api";
 
 /** Most serious first. */
 export const SEVERITIES: Record<Severity, { label: string; tone: Tone }> = {
@@ -28,13 +28,15 @@ export const ACTIVITIES: Record<ActivityKind, { label: string; seconds: number |
 const ITEMS = ["backpack", "handbag", "suitcase", "laptop", "phone"];
 export const isItem = (name: string) => ITEMS.includes(name);
 /** These have no duration. */
-export const MOMENTS: EventType[] = ["boundary_crossing", "sudden_movement", "item_removed"];
+export const MOMENTS: EventType[] = ["boundary_crossing", "sudden_movement", "item_removed", "anomaly"];
 
 export const EVENT_TYPES: Record<EventType, string> = {
   zone_entry: "Restricted zone entry",
   loitering: "Loitering",
   boundary_crossing: "Boundary crossing",
   ...(Object.fromEntries(Object.entries(ACTIVITIES).map(([key, { label }]) => [key, label])) as Record<ActivityKind, string>),
+  anomaly: "Unusual movement",
+  camera_offline: "Camera offline",
 };
 
 const options = <T extends string>(all: string, names: Record<T, string>) =>
@@ -50,6 +52,24 @@ export const GROUPING: Record<string, string> = {
   opened: "Opened this incident",
   same_object: "Same tracked object as an earlier event",
   same_camera: "Same camera, shortly after an earlier event",
+  combination: "Completes a correlation rule across linked cameras",
+};
+export const RELATIONS: Record<Relationship["kind"], string> = {
+  same_object: "Same object",
+  same_camera: "Same camera",
+  repeat: "Repeated",
+  combination: "Correlation rule",
+};
+export const SCOPES: Record<CorrelationRule["scope"], string> = {
+  same_object: "The same object",
+  same_camera: "The same camera",
+  linked_cameras: "Linked cameras",
+};
+export const VERDICTS: Record<Verdict, string> = {
+  valid: "Right",
+  false_positive: "Wrong",
+  needs_review: "Needs review",
+  missed: "Missed",
 };
 
 const END_REASONS: Record<string, string> = {
@@ -58,6 +78,7 @@ const END_REASONS: Record<string, string> = {
   over: "It was over",
   rule_changed: "The rule was changed",
   camera_stopped: "The camera stopped",
+  back_online: "The camera came back",
   unknown: "Unknown, the server stopped",
 };
 export const describeEnd = (reason: string | null) => END_REASONS[reason ?? ""] ?? "Unknown";
@@ -76,6 +97,8 @@ export function describeEvidence(event: Pick<SecurityEvent, "evidence_status" | 
   switch (event.evidence_status) {
     case "ready":
       return null;
+    case "none":
+      return "There is no picture or clip for this kind of event.";
     case "pending":
       return "The clip is still being recorded.";
     case "partial":

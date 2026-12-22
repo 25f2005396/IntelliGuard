@@ -10,7 +10,8 @@ import { Field, FormError, Input, Select } from "@/components/ui/form";
 import { useAction } from "@/hooks/use-action";
 import { useMe } from "@/hooks/use-me";
 import { api } from "@/lib/api";
-import type { DetectionModel, Workspace } from "@/types/api";
+import { EVENT_TYPES, SEVERITIES } from "@/lib/security";
+import type { DetectionModel, EventType, Severity, Workspace } from "@/types/api";
 
 type Faces = { face_recognition: boolean; face_threshold: number };
 const schema = z.object({
@@ -126,7 +127,7 @@ function FacesForm({ initial, models, editable }: { initial: Faces; models: Dete
 }
 
 const seconds = (from: number, to: number) => z.coerce.number<string | number>().int().min(from, `Use ${from} to ${to}`).max(to, `Use ${from} to ${to}`);
-const recording = z.object({ evidence_before_seconds: seconds(0, 15), evidence_after_seconds: seconds(1, 30), incident_window_seconds: seconds(10, 3600) });
+const recording = z.object({ evidence_before_seconds: seconds(0, 15), evidence_after_seconds: seconds(1, 30), incident_window_seconds: seconds(10, 3600), repeat_window_seconds: seconds(0, 3600), offline_after_seconds: seconds(10, 3600) });
 type Recording = z.output<typeof recording>;
 
 function RecordingForm({ initial, editable }: { initial: Recording; editable: boolean }) {
@@ -154,7 +155,60 @@ function RecordingForm({ initial, editable }: { initial: Recording; editable: bo
         <Field label="Group events within, seconds" hint="Events of one camera that are this close together belong to one incident." error={errors.incident_window_seconds?.message}>
           {(p) => <Input {...p} {...register("incident_window_seconds")} type="number" min={10} max={3600} />}
         </Field>
+        <Field label="Count as a repeat within, seconds" hint="The same object and rule again within this time adds nothing new." error={errors.repeat_window_seconds?.message}>
+          {(p) => <Input {...p} {...register("repeat_window_seconds")} type="number" min={0} max={3600} />}
+        </Field>
+        <Field label="Report unreachable cameras after, seconds" error={errors.offline_after_seconds?.message}>
+          {(p) => <Input {...p} {...register("offline_after_seconds")} type="number" min={10} max={3600} />}
+        </Field>
         {editable && <Button type="submit" variant="primary" disabled={!formState.isDirty || save.isPending}>Save evidence settings</Button>}
+      </fieldset>
+    </form>
+  );
+}
+
+type Priorities = { type_weights: Partial<Record<EventType, number>>; offline_severity: Severity };
+
+function PriorityForm({ initial, editable }: { initial: Priorities; editable: boolean }) {
+  const [weights, setWeights] = useState(initial.type_weights);
+  const [offline, setOffline] = useState(initial.offline_severity);
+  const save = useAction({
+    run: () => api("/settings", { method: "PATCH", body: { type_weights: Object.fromEntries(Object.entries(weights).filter(([, points]) => points)), offline_severity: offline } }),
+    refresh: ["settings", "audit"],
+    success: "Priorities saved",
+    quiet: true,
+  });
+  const wrong = Object.values(weights).some((points) => Math.abs(points ?? 0) > 40 || !Number.isInteger(points ?? 0));
+  return (
+    <form
+      className="max-w-md space-y-4 p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!wrong) save.mutate();
+      }}
+    >
+      <p className="text-[13px] text-muted">
+        The severity of a rule gives 20 points for low, 40 for medium, 60 for high and 80 for critical. Here you can add or take away points for a type of event. This applies to new events.
+      </p>
+      <FormError>{save.error?.message}</FormError>
+      <fieldset disabled={!editable} className="space-y-4">
+        <div className="grid grid-cols-[1fr_6rem] items-center gap-x-4 gap-y-2">
+          {(Object.entries(EVENT_TYPES) as [EventType, string][]).map(([type, label]) => (
+            <label key={type} className="contents">
+              <span>{label}</span>
+              <Input type="number" min={-40} max={40} step={1} value={weights[type] ?? 0} onChange={(e) => setWeights((w) => ({ ...w, [type]: Number(e.target.value) }))} />
+            </label>
+          ))}
+        </div>
+        {wrong && <p role="alert" className="text-[13px] text-critical">Use whole numbers from -40 to 40.</p>}
+        <Field label="Severity of an unreachable camera">
+          {(p) => (
+            <Select {...p} value={offline} onChange={(e) => setOffline(e.target.value as Severity)}>
+              {Object.entries(SEVERITIES).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+            </Select>
+          )}
+        </Field>
+        {editable && <Button type="submit" variant="primary" disabled={wrong || save.isPending}>Save priorities</Button>}
       </fieldset>
     </form>
   );
@@ -166,12 +220,12 @@ export default function SettingsPage() {
   const query = useQuery({
     queryKey: ["settings"],
     queryFn: async () => {
-      const [{ detection_model, pose_model, face_recognition, face_threshold, organization_name, timezone, ...recording }, timezones, models] = await Promise.all([
-        api<Workspace & Recording & Faces & { detection_model: string; pose_model: string }>("/settings"),
+      const [{ detection_model, pose_model, face_recognition, face_threshold, organization_name, timezone, type_weights, offline_severity, ...recording }, timezones, models] = await Promise.all([
+        api<Workspace & Recording & Faces & Priorities & { detection_model: string; pose_model: string }>("/settings"),
         api<string[]>("/settings/timezones"),
         api<DetectionModel[]>("/models"),
       ]);
-      return { settings: { organization_name, timezone }, recording, detection_model, pose_model, faces: { face_recognition, face_threshold }, timezones, models };
+      return { settings: { organization_name, timezone }, recording, detection_model, pose_model, faces: { face_recognition, face_threshold }, priorities: { type_weights, offline_severity }, timezones, models };
     },
   });
   return (
@@ -186,6 +240,9 @@ export default function SettingsPage() {
             </Panel>
             <Panel title="Evidence and incidents">
               <RecordingForm initial={data.recording} editable={editable} />
+            </Panel>
+            <Panel title="Priorities">
+              <PriorityForm key={JSON.stringify(data.priorities)} initial={data.priorities} editable={editable} />
             </Panel>
             <Panel title="Detection model">
               <ModelForm key={data.detection_model} current={data.detection_model} models={data.models.filter((m) => m.task === "detection")} editable={editable} setting="detection_model" hint="Used for all cameras. After a change, detection pauses for about half a minute while the model loads." />

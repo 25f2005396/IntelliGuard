@@ -167,7 +167,7 @@ type Rule = {
   schedule_mode: "camera" | "always" | "own";
   schedule_id: string | null;
 };
-export type Zone = Rule & { kind: "restricted" | "monitored"; polygon: Point[]; dwell_seconds: number | null };
+export type Zone = Rule & { kind: "restricted" | "monitored"; polygon: Point[]; dwell_seconds: number | null; importance: "low" | "normal" | "high" };
 export type Boundary = Rule & { line: [Point, Point]; direction: "both" | "forward" | "backward" };
 export type ActivityKind = "fall" | "running" | "sudden_movement" | "inactivity" | "unattended_item" | "item_removed";
 export type ActivityRule = Rule & { kind: ActivityKind; seconds: number | null; min_confidence: number };
@@ -175,7 +175,7 @@ export type TimeWindow = { days: number[]; start: string; end: string };
 export type ScheduleException = { date: string; name: string; active: boolean };
 export type Schedule = { id: string; name: string; windows: TimeWindow[]; exceptions: ScheduleException[] };
 
-export type EventType = "zone_entry" | "loitering" | "boundary_crossing" | ActivityKind;
+export type EventType = "zone_entry" | "loitering" | "boundary_crossing" | ActivityKind | "anomaly" | "camera_offline";
 export type Evidence = {
   id: string;
   event_id: string;
@@ -195,6 +195,20 @@ export type EvidenceItem = Evidence & {
   camera_name: string;
   incident_id: string | null;
 };
+export type Verdict = "valid" | "false_positive" | "needs_review" | "missed";
+export type Feedback = {
+  id: string;
+  event_id: string | null;
+  camera_id: string | null;
+  event_type: EventType;
+  occurred_at: string;
+  verdict: Verdict;
+  note: string;
+  author_label: string;
+  created_at: string;
+};
+/** What differed most from normal movement. */
+export type AnomalyReason = { feature: string; label: string; value: number | string; low: number | null; high: number | null };
 export type SecurityEvent = {
   id: string;
   type: EventType;
@@ -203,21 +217,25 @@ export type SecurityEvent = {
   camera_name: string;
   rule_name: string;
   incident_id: string | null;
-  grouped_by: "opened" | "same_object" | "same_camera" | null;
-  track_number: number;
-  class_name: string;
-  confidence: number;
-  model: string;
+  grouped_by: "opened" | "same_object" | "same_camera" | "combination" | null;
+  /** These four are null for events about a camera itself. */
+  track_number: number | null;
+  class_name: string | null;
+  confidence: number | null;
+  model: string | null;
   occurred_at: string;
   ended_at: string | null;
   end_reason: string | null;
   summary: string;
   details: {
-    shape: Point[];
-    box: [number, number, number, number];
-    point: Point;
+    shape?: Point[];
+    box?: [number, number, number, number] | null;
+    point?: Point;
     /** Seconds before the event, then x and y. */
-    path: [number, number, number][];
+    path?: [number, number, number][];
+    /** Only for unusual movement: 0 to 100, and what differed most. */
+    score?: number;
+    reasons?: AnomalyReason[];
     schedule: string | null;
     detected_at: number;
     dwell_seconds?: number;
@@ -225,9 +243,10 @@ export type SecurityEvent = {
     skeleton?: Joint[] | null;
     limitations: string[];
   };
-  evidence_status: "pending" | "ready" | "partial" | "failed" | "expired";
+  evidence_status: "none" | "pending" | "ready" | "partial" | "failed" | "expired";
   evidence_error: string | null;
   evidence: Evidence[];
+  feedback: Feedback | null;
 };
 export type IncidentStatus = "new" | "acknowledged" | "investigating" | "resolved" | "false_positive";
 export type Alert = {
@@ -255,6 +274,11 @@ export type Incident = {
   status: IncidentStatus;
   priority: Severity;
   priority_reason: string;
+  priority_score: number;
+  priority_factors: [text: string, points: number][];
+  priority_set_by: string | null;
+  opened_by: string | null;
+  description: string;
   camera_id: string | null;
   camera_name: string;
   first_event_at: string;
@@ -268,6 +292,46 @@ export type Incident = {
 };
 export type Activity = { id: string; kind: string; text: string; author_label: string; created_at: string };
 export type IncidentDetail = Incident & { events: SecurityEvent[]; activity: Activity[]; alerts: Alert[] };
+
+export type Relationship = {
+  id: string;
+  incident_id: string;
+  source_event_id: string;
+  target_event_id: string;
+  kind: "same_object" | "same_camera" | "repeat" | "combination";
+  rule_name: string | null;
+  severity: Severity | null;
+  reason: string;
+  created_at: string;
+};
+export type CorrelationRule = {
+  id: string;
+  name: string;
+  event_types: EventType[];
+  scope: "same_object" | "same_camera" | "linked_cameras";
+  window_seconds: number;
+  in_order: boolean;
+  severity: Severity | null;
+  is_enabled: boolean;
+};
+export type AnomalyCamera = {
+  camera_id: string;
+  camera_name: string;
+  state: "calibrating" | "active" | "off";
+  is_enabled: boolean;
+  allowed_rate: number;
+  severity: Severity;
+  collected: number;
+  needed: number;
+  calibrated_at: string | null;
+  calibrated_by: string | null;
+  sample_count: number | null;
+  flagged_rate: number | null;
+  judged: number;
+  reported: number;
+  reviewed_valid: number;
+  reviewed_false: number;
+};
 
 /** Two observations at different cameras that look alike. Never proof that it is the same person. */
 export type Review = "possible" | "confirmed" | "rejected";

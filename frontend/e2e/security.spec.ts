@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addVideoCamera, signIn } from "./helpers";
+import { addVideoCamera, drawLargeZone, signIn } from "./helpers";
 
 test.beforeEach(({ page }) => signIn(page));
 
@@ -31,17 +31,7 @@ test("a person in a restricted zone becomes an incident with evidence that is re
   await page.getByRole("button", { name: "Add zone" }).click();
   const save = page.getByRole("button", { name: "Save zone" });
   await expect(save).toBeDisabled();
-  await page.getByRole("button", { name: "Start with a rectangle" }).click();
-  // Drag the first corner to the top left, and the third one down to the bottom right.
-  const picture = (await page.getByTestId("shapes").boundingBox())!;
-  for (const [corner, x, y] of [[1, 0.02, 0.3], [3, 0.98, 0.99]] as const) {
-    const handle = (await page.getByRole("button", { name: new RegExp(`^Corner ${corner},`) }).boundingBox())!;
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(picture.x + picture.width * x, picture.y + picture.height * y, { steps: 5 });
-    await page.mouse.up();
-  }
-  await expect(page.getByRole("button", { name: "Corner 3, 98% across, 99% down" })).toBeVisible();
+  await drawLargeZone(page);
   await page.getByLabel("Name").fill("Loading area");
   await page.getByLabel("Severity").selectOption("High");
   await save.click();

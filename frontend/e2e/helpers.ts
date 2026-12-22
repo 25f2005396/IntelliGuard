@@ -26,3 +26,18 @@ export async function addVideoCamera(page: Page, name: string, file: string, typ
   await dialog.getByRole("button", { name: "Add camera" }).click();
   await expect(dialog).toBeHidden();
 }
+
+/** A zone over most of the picture, drawn with the mouse. */
+export async function drawLargeZone(page: Page) {
+  await page.getByRole("button", { name: "Start with a rectangle" }).click();
+  // Drag the first corner to the top left, and the third one down to the bottom right.
+  const picture = (await page.getByTestId("shapes").boundingBox())!;
+  for (const [corner, x, y] of [[1, 0.02, 0.3], [3, 0.98, 0.99]] as const) {
+    const handle = (await page.getByRole("button", { name: new RegExp(`^Corner ${corner},`) }).boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(picture.x + picture.width * x, picture.y + picture.height * y, { steps: 5 });
+    await page.mouse.up();
+  }
+  await expect(page.getByRole("button", { name: "Corner 3, 98% across, 99% down" })).toBeVisible();
+}

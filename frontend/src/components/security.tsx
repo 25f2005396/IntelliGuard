@@ -87,16 +87,32 @@ export function EvidenceMedia({ item, alt, className }: { item: Evidence; alt: s
   return <img ref={image} alt={alt} className={cn("size-full object-contain", className)} />;
 }
 
+/** The way of one object, for events without a picture. */
+export function PathView({ path }: { path: [number, number, number][] }) {
+  const points = path.map(([, x, y]): Point => [x, y]);
+  const [end, start] = [points[points.length - 1]!, points[0]!];
+  return (
+    <figure>
+      <svg role="img" aria-label="The way through the picture" viewBox="0 0 320 180" className="block w-full bg-ground">
+        <polyline points={toPath(points, 320, 180)} fill="none" className="stroke-info" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        <circle cx={start[0] * 320} cy={start[1] * 180} r={4} className="fill-ground stroke-info" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        <circle cx={end[0] * 320} cy={end[1] * 180} r={4} className="fill-info" />
+      </svg>
+      <figcaption className="border-t border-line px-4 py-2 text-[13px] text-muted">The way through the picture, from the empty circle to the full one.</figcaption>
+    </figure>
+  );
+}
+
 /** The snapshot with what the rule saw: the zone or line, the object, and the way it came. */
 export function Snapshot({ event, item, marks = true }: { event: SecurityEvent; item: Evidence; marks?: boolean }) {
   const { width, height } = item;
-  const { shape, box, point, path, skeleton } = event.details;
-  const [x1, y1, x2, y2] = box;
+  const { shape = [], box, point, path = [], skeleton } = event.details;
+  const [x1, y1, x2, y2] = box ?? [0, 0, 0, 0];
   const corners: Point[] = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]];
   return (
     <div className="absolute inset-0">
       <EvidenceMedia item={item} alt={`Snapshot: ${event.summary}`} />
-      {marks && (
+      {marks && box && point && (
         <svg aria-hidden viewBox={`0 0 ${width} ${height}`} className="pointer-events-none absolute inset-0 size-full">
           {shape.length > 0 && <RuleShape points={shape} direction={event.type === "boundary_crossing" ? "both" : undefined} width={width} height={height} />}
           {skeleton &&

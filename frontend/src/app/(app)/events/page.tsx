@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { EventView } from "@/components/event-view";
+import { MissedDialog } from "@/components/feedback";
 import { SeverityLabel } from "@/components/security";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -20,6 +21,7 @@ export default function EventsPage() {
   const cameras = useAllCameras(can("cameras.view"));
   const [filters, setFilters] = useState({ camera_id: "", type: "", severity: "", page: 1 });
   const [open, setOpen] = useState<string | null>(null);
+  const [missed, setMissed] = useState(false);
   const change = (patch: Partial<typeof filters>) => setFilters((f) => ({ ...f, page: 1, ...patch }));
   const query = useQuery({
     queryKey: ["events", filters],
@@ -30,7 +32,7 @@ export default function EventsPage() {
   return (
     <>
       <title>Events · IntelliGuard X</title>
-      <PageHeader title="Events" description="Everything that zones and boundaries have reported, one entry for each entry, long stay or crossing." />
+      <PageHeader title="Events" description="Everything that the rules have reported, one entry for each occurrence." actions={can("incidents.manage") && <Button onClick={() => setMissed(true)}>Report a missed event</Button>} />
       <Panel>
         <div className="flex flex-wrap gap-2 border-b border-line p-3">
           {cameras.data && (
@@ -73,6 +75,7 @@ export default function EventsPage() {
           }
         </QueryView>
       </Panel>
+      {missed && <MissedDialog onClose={() => setMissed(false)} />}
       {shown && (
         <Dialog open onClose={() => setOpen(null)} title={EVENT_TYPES[shown.type]}>
           <EventView event={shown} />

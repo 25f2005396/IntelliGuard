@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { EvidenceMedia, Snapshot } from "@/components/security";
+import { FeedbackButtons } from "@/components/feedback";
+import { EvidenceMedia, PathView, Snapshot } from "@/components/security";
 import { Button } from "@/components/ui/button";
 import { Empty, Facts, Panel } from "@/components/ui/display";
 import { useAction } from "@/hooks/use-action";
@@ -60,6 +61,8 @@ export function EventView({ event }: { event: SecurityEvent }) {
                   <span className="ml-auto"><DownloadButton item={item} /></span>
                 </div>
               </>
+            ) : event.details.path && event.type === "anomaly" ? (
+              <PathView path={event.details.path} />
             ) : (
               <Empty title={event.evidence_status === "pending" ? "Recording…" : "No evidence"}>{notice}</Empty>
             )}
@@ -75,9 +78,13 @@ export function EventView({ event }: { event: SecurityEvent }) {
               ["Type", EVENT_TYPES[event.type]],
               [event.type === "boundary_crossing" ? "Boundary" : event.type === "zone_entry" || event.type === "loitering" ? "Zone" : "Rule", event.rule_name],
               ["Schedule", event.details.schedule ?? "Always active"],
-              ["Object", `${event.class_name}, number ${event.track_number}`],
-              ["Detection confidence", `${Math.round(event.confidence * 100)}%`],
-              ["Model", event.model],
+              ...(event.track_number === null
+                ? []
+                : ([
+                    ["Object", `${event.class_name}, number ${event.track_number}`],
+                    ["Detection confidence", `${Math.round((event.confidence ?? 0) * 100)}%`],
+                    ["Model", event.model],
+                  ] as [string, string][])),
               ["Time", time(event.occurred_at)],
               ["Reported after", `${Math.max(0, event.details.detected_at - Date.parse(event.occurred_at) / 1000).toFixed(1)} s`],
               ...(MOMENTS.includes(event.type)
@@ -86,6 +93,18 @@ export function EventView({ event }: { event: SecurityEvent }) {
               ...(event.grouped_by ? ([["Grouping", GROUPING[event.grouped_by]!]] as [string, string][]) : []),
             ]}
           />
+          {event.details.reasons && event.details.reasons.length > 0 && (
+            <div className="border-t border-line pt-3">
+              <h3 className="mb-1 text-[13px] font-medium">What differed most</h3>
+              <ul className="space-y-1 text-[13px]">
+                {event.details.reasons.map((r) => <li key={r.feature}>{r.label}: {r.value}{r.low !== null && <span className="text-muted">, usually {r.low} to {r.high}</span>}</li>)}
+              </ul>
+            </div>
+          )}
+          <div className="border-t border-line pt-3">
+            <h3 className="mb-2 text-[13px] font-medium">Was this right?</h3>
+            <FeedbackButtons event={event} />
+          </div>
           <div className="border-t border-line pt-3">
             <h3 className="mb-1 text-[13px] font-medium">Keep in mind</h3>
             <ul className="list-disc space-y-1 pl-4 text-[13px] text-muted">
