@@ -3,7 +3,7 @@ from datetime import date as Date
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from app.rules.geometry import area, crosses_itself
 from app.schemas.camera import ClassName, Name
@@ -18,7 +18,12 @@ ActivityKind = Literal[
     "unattended_item",
     "item_removed",
 ]
-EventType = Literal["zone_entry", "loitering", "boundary_crossing"] | ActivityKind
+EventType = (
+    Literal["zone_entry", "loitering", "boundary_crossing", "anomaly", "camera_offline"]
+    | ActivityKind
+)
+Verdict = Literal["valid", "false_positive", "needs_review", "missed"]
+Importance = Literal["low", "normal", "high"]
 IncidentStatus = Literal["new", "acknowledged", "investigating", "resolved", "false_positive"]
 AlertStatus = Literal["new", "acknowledged", "resolved"]
 Fraction = Annotated[float, Field(ge=0, le=1)]
@@ -82,6 +87,7 @@ class ZoneIn(_RuleIn):
     kind: Literal["restricted", "monitored"] = "restricted"
     polygon: list[Coordinates] = Field(min_length=3, max_length=20)
     dwell_seconds: int | None = Field(None, ge=1, le=86_400)
+    importance: Importance = "normal"
 
     @model_validator(mode="after")
     def _shape_and_purpose(self) -> Self:
@@ -104,6 +110,7 @@ class ZoneOut(ApiModel):
     classes: list[str]
     severity: Severity
     dwell_seconds: int | None
+    importance: Importance
     is_enabled: bool
     schedule_mode: str
     schedule_id: uuid.UUID | None
@@ -196,6 +203,18 @@ class EvidenceOut(ApiModel):
     created_at: datetime
 
 
+class FeedbackOut(ApiModel):
+    id: uuid.UUID
+    event_id: uuid.UUID | None
+    camera_id: uuid.UUID | None
+    event_type: EventType
+    occurred_at: datetime
+    verdict: Verdict
+    note: str
+    author_label: str
+    created_at: datetime
+
+
 class EventOut(ApiModel):
     id: uuid.UUID
     type: EventType
@@ -208,10 +227,11 @@ class EventOut(ApiModel):
     rule_name: str
     incident_id: uuid.UUID | None
     grouped_by: str | None
-    track_number: int
-    class_name: str
-    confidence: float
-    model: str
+    # These four are empty for events about a camera itself.
+    track_number: int | None
+    class_name: str | None
+    confidence: float | None
+    model: str | None
     occurred_at: datetime
     ended_at: datetime | None
     end_reason: str | None
@@ -219,6 +239,7 @@ class EventOut(ApiModel):
     details: dict[str, Any]
     evidence_status: str
     evidence_error: str | None
+    feedback: FeedbackOut | None = None
     # Empty for people who may not view evidence.
     evidence: list[EvidenceOut] = Field(default_factory=list)
 
@@ -263,6 +284,14 @@ class IncidentOut(ApiModel):
     status: IncidentStatus
     priority: Severity
     priority_reason: str
+    priority_score: int
+    # What the score consists of: text and points.
+    priority_factors: list[tuple[str, int]]
+    # Set when a person decided on the priority.
+    priority_set_by: str | None
+    # Set when a person opened the incident.
+    opened_by: str | None
+    description: str
     camera_id: uuid.UUID | None
     camera_name: str
     first_event_at: datetime
@@ -291,6 +320,20 @@ class IncidentDetailOut(IncidentOut):
 
 
 Note = Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class IncidentIn(ApiInput):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field("", max_length=4000)
+    priority: Severity
+    camera_id: uuid.UUID | None = None
+    occurred_at: AwareDatetime
+
+
+class PriorityIn(ApiInput):
+    """Null returns to the calculated priority."""
+
+    priority: Severity | None
 
 
 class StatusIn(ApiInput):

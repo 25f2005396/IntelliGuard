@@ -264,9 +264,7 @@ def list_matches(
 
 def with_names(db: Session, rows: list[TrackAssociation]) -> list[AssociationOut]:
     ids = {i for r in rows for i in (r.from_camera_id, r.to_camera_id)}
-    names = dict(
-        db.execute(select(Camera.id, Camera.name).where(Camera.id.in_(ids))).tuples().all()
-    )
+    names = dict(db.execute(select(Camera.id, Camera.name).where(Camera.id.in_(ids))).all())
     return [
         AssociationOut.model_validate(
             {

@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from app.database.base import Base, IdMixin, TimestampMixin, utcnow
 from app.models.identity import User
+from app.models.intelligence import OperatorFeedback
 
 SEVERITIES = ("informational", "low", "medium", "high", "critical")
 INCIDENT_STATUSES = ("new", "acknowledged", "investigating", "resolved", "false_positive")
@@ -36,8 +37,10 @@ EVENT_TYPES = (
     "inactivity",
     "unattended_item",
     "item_removed",
+    "anomaly",
+    "camera_offline",
 )
-ACTIVITY_KINDS = EVENT_TYPES[3:]
+ACTIVITY_KINDS = EVENT_TYPES[3:9]
 _SCHEDULE_MODE = "schedule_mode IN ('camera', 'always', 'own')"
 
 
@@ -82,6 +85,7 @@ class Zone(RuleMixin, Base):
         CheckConstraint(_SEVERITY, name="severity"),
         CheckConstraint(_SCHEDULE_MODE, name="schedule_mode"),
         CheckConstraint("dwell_seconds BETWEEN 1 AND 86400", name="dwell_seconds"),
+        CheckConstraint("importance IN ('low', 'normal', 'high')", name="importance"),
     )
 
     # Entering a restricted zone is an event. In a monitored zone only staying too long is.
@@ -89,6 +93,8 @@ class Zone(RuleMixin, Base):
     # [[x, y], ...] as fractions of the picture.
     polygon: Mapped[list[Any]] = mapped_column(JSON)
     dwell_seconds: Mapped[int | None]
+    # Raises or lowers the priority of what happens here.
+    importance: Mapped[str] = mapped_column(String(8), default="normal")
 
 
 class Boundary(RuleMixin, Base):
@@ -138,7 +144,15 @@ class Incident(IdMixin, TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(16), default="new")
     priority: Mapped[str] = mapped_column(String(16))
-    priority_reason: Mapped[str] = mapped_column(String(300))
+    priority_reason: Mapped[str] = mapped_column(String(600))
+    # From 0 to 100, and what it consists of: [[text, points], ...].
+    priority_score: Mapped[int] = mapped_column(default=0)
+    priority_factors: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    # Set when a person decided. The software then leaves the priority alone.
+    priority_set_by: Mapped[str | None] = mapped_column(String(254))
+    # Set when a person opened the incident by hand.
+    opened_by: Mapped[str | None] = mapped_column(String(254))
+    description: Mapped[str] = mapped_column(Text, default="")
     camera_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("cameras.id", ondelete="SET NULL"), index=True
     )
@@ -166,7 +180,7 @@ class DetectionEvent(IdMixin, Base):
         CheckConstraint(f"type IN {EVENT_TYPES}", name="type"),
         CheckConstraint(_SEVERITY, name="severity"),
         CheckConstraint(
-            "evidence_status IN ('pending', 'ready', 'partial', 'failed', 'expired')",
+            "evidence_status IN ('none', 'pending', 'ready', 'partial', 'failed', 'expired')",
             name="evidence_status",
         ),
         Index("ix_detection_events_camera_id_occurred_at", "camera_id", "occurred_at"),
@@ -193,14 +207,15 @@ class DetectionEvent(IdMixin, Base):
     incident_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("incidents.id", ondelete="CASCADE"), index=True
     )
-    # Why it belongs to that incident: opened, same_object or same_camera.
+    # Why it belongs to that incident: opened, same_object, same_camera or combination.
     grouped_by: Mapped[str | None] = mapped_column(String(16))
     # No foreign key, because track history is removed much sooner than events.
-    session_id: Mapped[uuid.UUID]
-    track_number: Mapped[int]
-    class_name: Mapped[str] = mapped_column(String(20))
-    confidence: Mapped[float]
-    model: Mapped[str] = mapped_column(String(40))
+    # These five are empty for events about a camera itself.
+    session_id: Mapped[uuid.UUID | None]
+    track_number: Mapped[int | None]
+    class_name: Mapped[str | None] = mapped_column(String(20))
+    confidence: Mapped[float | None]
+    model: Mapped[str | None] = mapped_column(String(40))
     occurred_at: Mapped[datetime] = mapped_column(index=True)
     ended_at: Mapped[datetime | None]
     end_reason: Mapped[str | None] = mapped_column(String(16))
@@ -211,6 +226,7 @@ class DetectionEvent(IdMixin, Base):
     evidence_error: Mapped[str | None] = mapped_column(String(40))
 
     incident: Mapped[Incident | None] = relationship()
+    feedback: Mapped[OperatorFeedback | None] = relationship(lazy="selectin", viewonly=True)
     evidence: Mapped[list[Evidence]] = relationship(
         lazy="selectin", order_by="Evidence.kind.desc()", passive_deletes=True
     )
@@ -273,7 +289,8 @@ class IncidentActivity(IdMixin, Base):
     __tablename__ = "incident_activity"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('note', 'status', 'assignment', 'confirmation', 'retention')", name="kind"
+            "kind IN ('note', 'status', 'assignment', 'confirmation', 'retention', 'priority')",
+            name="kind",
         ),
     )
 

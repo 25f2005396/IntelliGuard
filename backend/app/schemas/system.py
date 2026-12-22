@@ -7,6 +7,7 @@ from pydantic import AfterValidator, BaseModel, Field
 
 from app.schemas.camera import DetectorStatus
 from app.schemas.common import ApiInput, ApiModel
+from app.schemas.security import EventType, Severity
 from app.vision.models import DEFAULT_MODEL, DEFAULT_POSE_MODEL, MODELS, POSE_MODELS
 
 
@@ -46,6 +47,13 @@ class SettingsOut(BaseModel):
     evidence_after_seconds: int = 5
     # Events on one camera this close together belong to one incident.
     incident_window_seconds: int = 120
+    # The same rule and object again within this time is only a repeat.
+    repeat_window_seconds: int = 60
+    # Points added to the priority of each type of event.
+    type_weights: dict[EventType, int] = {}
+    # A camera that is unreachable this long is an event.
+    offline_after_seconds: int = 30
+    offline_severity: Severity = "low"
     # Off by default. Only enrolled people who agreed are ever recognised.
     face_recognition: bool = False
     # Similarity from which a face may be an enrolled person. Higher means fewer mistakes.
@@ -59,6 +67,10 @@ class SettingsIn(ApiInput):
     evidence_before_seconds: Annotated[int, Field(ge=0, le=15)] | None = None
     evidence_after_seconds: Annotated[int, Field(ge=1, le=30)] | None = None
     incident_window_seconds: Annotated[int, Field(ge=10, le=3600)] | None = None
+    repeat_window_seconds: Annotated[int, Field(ge=0, le=3600)] | None = None
+    type_weights: dict[EventType, Annotated[int, Field(ge=-40, le=40)]] | None = None
+    offline_after_seconds: Annotated[int, Field(ge=10, le=3600)] | None = None
+    offline_severity: Severity | None = None
     pose_model: Annotated[str, AfterValidator(_known_pose_model)] | None = None
     face_recognition: bool | None = None
     face_threshold: Annotated[float, Field(ge=0.35, le=0.9)] | None = None

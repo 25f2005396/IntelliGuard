@@ -13,6 +13,7 @@ from app.database.session import new_session
 from app.models import TrackAssociation
 from app.schemas.camera import CameraStatus, DetectorStatus
 from app.services import association_service, identity_service
+from app.services.anomaly_service import AnomalyMonitor
 from app.services.association_service import Associator
 from app.services.health_service import HealthRecorder
 from app.services.identity_service import IdentityMatcher
@@ -41,6 +42,7 @@ class Runtime:
             on_person=self._person_seen,
         )
         self.security = SecurityMonitor(self.messages, self.supervisor)
+        self.anomalies = AnomalyMonitor(self.security)
         self.frames = FrameHub(loop, self.supervisor.watch)
         self.associations = Associator()
         self.identities = IdentityMatcher()
@@ -60,6 +62,7 @@ class Runtime:
             message("camera.status", "update", status.model_dump()), Perm.CAMERAS_VIEW
         )
         self.recorder.record(status, changed)
+        self.security.camera_status(status)
         if status.status != "online":
             self.tracks.end_camera(status.camera_id)
             self.security.camera_stopped(status.camera_id)
@@ -141,4 +144,5 @@ class Runtime:
         self._people.join(5)
         self.recorder.close()
         self.tracks.close()
+        self.anomalies.close()
         self.security.close()

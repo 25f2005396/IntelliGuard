@@ -41,5 +41,8 @@ class TrackedObject(IdMixin, Base):
     last_seen_at: Mapped[datetime] = mapped_column(index=True)
     best_confidence: Mapped[float]
     mean_confidence: Mapped[float]
+    # How unusual the movement was, from 0 to 100. None without a baseline, -1 when the track says
+    # too little to judge.
+    anomaly_score: Mapped[float | None]
     # [seconds since first seen, x, y] of the point on the ground, as fractions of the picture.
     path: Mapped[list[Any]] = mapped_column(JSON)

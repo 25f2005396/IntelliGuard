@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import Callable, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from operator import eq, ge, lt
 from typing import Any
 
@@ -14,6 +14,7 @@ from app.core.permissions import Perm
 from app.database.base import utcnow
 from app.models import (
     Alert,
+    Camera,
     DetectionEvent,
     Incident,
     IncidentActivity,
@@ -22,10 +23,9 @@ from app.models import (
 )
 from app.models.identity import role_permissions
 from app.models.security import SEVERITIES
-from app.rules.engine import Finding
-from app.rules.explain import TITLES
+from app.rules.priority import Assessment, level_of
 from app.schemas.common import PageParams
-from app.schemas.security import AlertOut, AlertSummaryOut, IncidentOut
+from app.schemas.security import AlertOut, AlertSummaryOut, IncidentIn, IncidentOut
 from app.services import audit_service
 from app.services.context import Actor
 
@@ -48,85 +48,8 @@ STATUS_NAMES = {
 }
 
 
-# Grouping, used when an event is recorded
-
-
-def assign_incident(
-    db: Session, event: DetectionEvent, finding: Finding, window_seconds: int
-) -> Alert | None:
-    """Join a related open incident or open a new one. Returns an alert if people should know.
-
-    Related means the same tracked object, or anything on the same camera shortly before.
-    Informational events never open an incident by themselves.
-    """
-    numbers = [event.track_number, *finding.details.get("earlier_numbers", [])]
-    if owner := finding.details.get("owner"):
-        numbers.append(owner)  # What someone leaves behind belongs with what they did.
-    is_open = Incident.status.not_in(CLOSED)
-    incident = db.scalar(
-        select(Incident)
-        .join(DetectionEvent, DetectionEvent.incident_id == Incident.id)
-        .where(
-            is_open,
-            DetectionEvent.session_id == event.session_id,
-            DetectionEvent.track_number.in_(numbers),
-        )
-        .order_by(Incident.last_event_at.desc())
-        .limit(1)
-    )
-    reason = "same_object"
-    if incident is None:
-        reason = "same_camera"
-        incident = db.scalar(
-            select(Incident)
-            .where(
-                is_open,
-                Incident.camera_id == event.camera_id,
-                Incident.last_event_at >= event.occurred_at - timedelta(seconds=window_seconds),
-            )
-            .order_by(Incident.last_event_at.desc())
-            .limit(1)
-        )
-    is_new = incident is None
-    if incident is None:
-        if event.severity == "informational":
-            return None
-        reason = "opened"
-        incident = Incident(
-            number=(db.scalar(select(func.max(Incident.number))) or 0) + 1,
-            title=f"{TITLES[event.type]}: {event.rule_name}",
-            priority="informational",
-            camera_id=event.camera_id,
-            camera_name=event.camera_name,
-            first_event_at=event.occurred_at,
-            last_event_at=event.occurred_at,
-        )
-    rises = rank(event.severity) > rank(incident.priority)
-    if rises:
-        incident.priority = event.severity
-        incident.priority_reason = (
-            f"“{event.rule_name}” is set to {event.severity}, the highest of all events so far."
-        )
-    incident.last_event_at = max(incident.last_event_at, event.occurred_at)
-    incident.first_event_at = min(incident.first_event_at, event.occurred_at)
-    db.add(incident)
-    db.flush()
-    event.incident_id, event.grouped_by = incident.id, reason
-    if not rises:
-        return None
-    alert = Alert(
-        incident=incident,
-        event_id=event.id,
-        severity=event.severity,
-        message=event.summary if is_new else f"Now {event.severity}. {event.summary}",
-        status="new",
-        created_at=utcnow(),
-    )
-    return alert
-
-
-def rank(severity: str) -> int:
-    return SEVERITIES.index(severity)
+def next_number(db: Session) -> int:
+    return (db.scalar(select(func.max(Incident.number))) or 0) + 1
 
 
 # Reading
@@ -199,9 +122,7 @@ def with_counts(db: Session, incidents: Sequence[Incident]) -> list[IncidentOut]
             select(DetectionEvent.incident_id, func.count(DetectionEvent.id))
             .where(DetectionEvent.incident_id.in_([i.id for i in incidents]))
             .group_by(DetectionEvent.incident_id)
-        )
-        .tuples()
-        .all()
+        ).all()
     )
     return [
         IncidentOut.model_validate(i).model_copy(update={"event_count": counts.get(i.id, 0)})
@@ -292,6 +213,63 @@ def alert_summary(db: Session) -> AlertSummaryOut:
 
 
 # Changes made by people
+
+
+def create_incident(db: Session, actor: Actor, data: IncidentIn) -> Incident:
+    """For something that people noticed and the software did not."""
+    camera = db.get(Camera, data.camera_id) if data.camera_id else None
+    if data.camera_id and camera is None:
+        raise Invalid("This camera no longer exists.", details={"field": "camera_id"})
+    if data.occurred_at > utcnow():
+        raise Invalid("This time is in the future.", details={"field": "occurred_at"})
+    author = actor.user.full_name
+    incident = Incident(
+        number=next_number(db),
+        title=data.title,
+        description=data.description,
+        status="acknowledged",  # Whoever writes it down knows about it.
+        priority=data.priority,
+        priority_reason=f"Set by {author}.",
+        priority_set_by=author,
+        opened_by=author,
+        camera_id=camera.id if camera else None,
+        camera_name=camera.name if camera else "No camera",
+        first_event_at=data.occurred_at,
+        last_event_at=data.occurred_at,
+    )
+    db.add(incident)
+    db.flush()
+    _audit(db, actor, incident, "create", priority=data.priority)
+    db.commit()
+    return incident
+
+
+def set_priority(
+    db: Session, actor: Actor, incident_id: uuid.UUID, priority: str | None
+) -> Incident:
+    """A person's decision goes before the calculated priority. None returns to the calculation."""
+    incident = get_incident(db, incident_id)
+    before = incident.priority
+    if priority is None:
+        if not incident.priority_factors:
+            raise Conflict("There is no calculated priority for this incident.")
+        found = Assessment(
+            level_of(incident.priority_score),
+            incident.priority_score,
+            [(text, points) for text, points in incident.priority_factors],
+        )
+        incident.priority, incident.priority_set_by = found.level, None
+        incident.priority_reason = found.reason[:600]
+        text = f"Priority calculated again: {found.level}"
+    else:
+        name = actor.user.full_name
+        incident.priority, incident.priority_set_by = priority, name
+        incident.priority_reason = f"Set by {name}."
+        text = f"Priority {before} → {priority}"
+    _note(db, actor, incident, "priority", text)
+    _audit(db, actor, incident, "priority", priority={"from": before, "to": incident.priority})
+    db.commit()
+    return incident
 
 
 def set_status(

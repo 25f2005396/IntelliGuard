@@ -22,7 +22,17 @@ from starlette.exceptions import HTTPException
 
 from app import __version__
 from app.api.deps import Db
-from app.api.routes import auth, cameras, incidents, people, realtime, rules, system, users
+from app.api.routes import (
+    auth,
+    cameras,
+    incidents,
+    intelligence,
+    people,
+    realtime,
+    rules,
+    system,
+    users,
+)
 from app.core.config import BACKEND_DIR, get_settings
 from app.core.errors import AppError
 from app.core.logging import RequestContextMiddleware, configure_logging, request_id_var
@@ -129,7 +139,7 @@ def create_app() -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
 
     v1 = APIRouter(prefix="/api/v1")
-    for module in (auth, users, cameras, rules, people, incidents, realtime, system):
+    for module in (auth, users, cameras, rules, people, incidents, intelligence, realtime, system):
         v1.include_router(module.router)
     app.include_router(v1)
 

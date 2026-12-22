@@ -22,11 +22,13 @@ from app.schemas.security import (
     EvidenceListOut,
     EvidenceOut,
     IncidentDetailOut,
+    IncidentIn,
     IncidentOut,
     IncidentStatus,
     KeepEvidenceIn,
     NoteIn,
     PersonOut,
+    PriorityIn,
     Severity,
     StatusIn,
 )
@@ -169,6 +171,24 @@ def set_status(
     incident_id: uuid.UUID, data: StatusIn, actor: Handler, db: Db, runtime: AppRuntime
 ) -> IncidentDetailOut:
     incident_service.set_status(db, actor, incident_id, data.status, data.note)
+    runtime.security.incident_changed(incident_id)
+    return _detail(db, actor, incident_id)
+
+
+@router.post("/incidents", status_code=201)
+def create_incident(
+    data: IncidentIn, actor: Handler, db: Db, runtime: AppRuntime
+) -> IncidentDetailOut:
+    incident = incident_service.create_incident(db, actor, data)
+    runtime.security.incident_changed(incident.id)
+    return _detail(db, actor, incident.id)
+
+
+@router.put("/incidents/{incident_id}/priority")
+def set_priority(
+    incident_id: uuid.UUID, data: PriorityIn, actor: Handler, db: Db, runtime: AppRuntime
+) -> IncidentDetailOut:
+    incident_service.set_priority(db, actor, incident_id, data.priority)
     runtime.security.incident_changed(incident_id)
     return _detail(db, actor, incident_id)
 

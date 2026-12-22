@@ -156,7 +156,7 @@ def active_rules(db: Session) -> dict[str, Rules]:
     }
     rules: dict[str, Rules] = {}
     detecting = select(Camera.id, Camera.schedule_id).where(Camera.detection_enabled)
-    cameras = dict(db.execute(detecting).tuples().all())
+    cameras = dict(db.execute(detecting).all())
 
     def common(rule: Zone | Boundary | ActivityRule) -> dict[str, Any]:
         chosen = {"always": None, "own": rule.schedule_id}.get(

@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.permissions import Perm
@@ -25,8 +26,11 @@ from app.rules.behaviour import ActivityRules
 from app.rules.engine import CameraRules, Ended, Finding
 from app.rules.explain import limitations, summary
 from app.rules.items import ItemTracker
+from app.schemas.camera import CameraStatus
 from app.schemas.security import AlertOut
+from app.schemas.system import SettingsOut
 from app.services import (
+    correlation_service,
     detection_service,
     evidence_service,
     incident_service,
@@ -38,14 +42,14 @@ from app.services.realtime import MessageHub, message
 from app.services.vision_supervisor import VisionSupervisor
 
 logger = logging.getLogger("intelliguard.security")
-SWEEP_INTERVAL = 15.0
+SWEEP_INTERVAL = 5.0
 PURGE_INTERVAL = 3600.0
 # Encoding a clip takes seconds, and several may be waiting.
 EVIDENCE_TIMEOUT = 300.0
 # Kept beyond the clip itself, to allow for the time detection takes.
 BUFFER_MARGIN = 5.0
 # These have no duration, so nothing ends later.
-MOMENTS = {"boundary_crossing", "sudden_movement", "item_removed"}
+MOMENTS = {"boundary_crossing", "sudden_movement", "item_removed", "anomaly"}
 
 
 class _Scene:
@@ -70,7 +74,10 @@ class SecurityMonitor:
         self._scenes: dict[str, _Scene] = {}
         self._lock = threading.Lock()
         self._reloading = threading.Lock()
-        self._before = self._after = self._window = 0
+        self._before = self._after = 0
+        self._settings = settings_service.DEFAULTS
+        # Cameras that dropped out by themselves: since when, why, and the event once reported.
+        self._offline: dict[str, tuple[float, str | None, uuid.UUID | None]] = {}
         self._queue: queue.Queue[Callable[[], None] | None] = queue.Queue()
         self._purged_at = -PURGE_INTERVAL
         self._thread = threading.Thread(target=self._run, name="security", daemon=True)
@@ -88,7 +95,7 @@ class SecurityMonitor:
             with self._lock:
                 self._before = settings.evidence_before_seconds
                 self._after = settings.evidence_after_seconds
-                self._window = settings.incident_window_seconds
+                self._settings = settings
                 for camera_id in self._scenes.keys() | rules.keys():
                     scene = self._scenes.setdefault(camera_id, _Scene())
                     zones, boundaries, activities = rules.get(camera_id, ([], [], []))
@@ -139,6 +146,39 @@ class SecurityMonitor:
             if scene := self._scenes.get(camera_id):
                 self._handle_ended(scene.stop())
 
+    def camera_status(self, status: CameraStatus) -> None:
+        """Remember since when a camera is unreachable. Stopping it on purpose is no event."""
+        camera_id, now = status.camera_id, time.time()
+        with self._lock:
+            known = self._offline.get(camera_id)
+            if status.status == "reconnecting":
+                if known is None:
+                    self._offline[camera_id] = (now, status.error, None)
+            elif status.status != "connecting" and known:
+                del self._offline[camera_id]
+                if known[2]:
+                    reason = "back_online" if status.status == "online" else "camera_stopped"
+                    self._handle_ended([Ended((known[2],), now, reason)])
+
+    def check_cameras(self) -> None:
+        """Report cameras that did not come back in time. Runs on the writer thread."""
+        now = time.time()
+        with self._lock:
+            limit, severity = self._settings.offline_after_seconds, self._settings.offline_severity
+            due = [
+                (camera_id, since, error, uuid.uuid4())
+                for camera_id, (since, error, event_id) in self._offline.items()
+                if event_id is None and now - since >= limit
+            ]
+            for camera_id, since, error, event_id in due:
+                self._offline[camera_id] = (since, error, event_id)
+        for camera_id, since, error, event_id in due:
+            self._save_offline(camera_id, since, error, event_id, severity)
+
+    def report(self, camera_id: str, finding: Finding, model: str) -> None:
+        """Save something that was found later, when its video is already gone."""
+        self._queue.put(lambda: self._save_finding(camera_id, finding, model, "none"))
+
     def evidence_arrived(self, data: dict[str, Any]) -> None:
         self._queue.put(lambda: self._save_evidence(data))
 
@@ -175,6 +215,7 @@ class SecurityMonitor:
                 self._queue.task_done()
             if time.monotonic() - swept_at >= SWEEP_INTERVAL:
                 swept_at = time.monotonic()
+                self._attempt(self.check_cameras)
                 self._attempt(self._sweep)
 
     @staticmethod
@@ -184,7 +225,38 @@ class SecurityMonitor:
         except Exception:  # One bad record must not stop the ones after it.
             logger.exception("a security record could not be saved")
 
-    def _save_finding(self, camera_id: str, finding: Finding, model: str) -> None:
+    def _save_offline(
+        self, camera_id: str, since: float, error: str | None, event_id: uuid.UUID, severity: str
+    ) -> None:
+        with new_session() as db:
+            camera = db.get(Camera, uuid.UUID(camera_id))
+            if camera is None:
+                return
+            event = DetectionEvent(
+                id=event_id,
+                type="camera_offline",
+                severity=severity,
+                camera_id=camera.id,
+                camera_name=camera.name,
+                rule_name="Connection",
+                occurred_at=datetime.fromtimestamp(since, UTC),
+                summary=f"{camera.name} could not be reached. Nothing was recorded since.",
+                details={
+                    "detected_at": time.time(),
+                    "error": error,
+                    "schedule": None,
+                    "limitations": [
+                        "Networks, power and maintenance are common causes. The software cannot "
+                        "tell why it happened."
+                    ],
+                },
+                evidence_status="none",
+            )
+            self._store(db, event)
+
+    def _save_finding(
+        self, camera_id: str, finding: Finding, model: str, evidence: str = "pending"
+    ) -> None:
         with new_session() as db:
             camera = db.get(Camera, uuid.UUID(camera_id))
             rule = finding.rule
@@ -214,17 +286,20 @@ class SecurityMonitor:
                     "detected_at": finding.detected_at,
                     "limitations": limitations(finding),
                 },
-                evidence_status="pending",
+                evidence_status=evidence,
             )
             if finding.type in MOMENTS:
                 event.ended_at = event.occurred_at
-            alert = incident_service.assign_incident(db, event, finding, self._window)
-            db.add(event)
-            db.flush()
-            if alert:
-                db.add(alert)
-            db.commit()
-            sent = incident_service.alert_out(alert) if alert else None
+            self._store(db, event)
+
+    def _store(self, db: Session, event: DetectionEvent) -> None:
+        settings: SettingsOut = self._settings
+        alert = correlation_service.group(db, event, settings)
+        db.add(event)
+        if alert:
+            db.add(alert)
+        db.commit()
+        sent = incident_service.alert_out(alert) if alert else None
         self._announce_event(event, "new")
         if sent:
             self._announce_alert(sent)
@@ -287,6 +362,11 @@ class SecurityMonitor:
         data = alert.model_dump(mode="json")
         self._messages.publish(message("alerts", "new", data), Perm.INCIDENTS_VIEW)
         self.mailer.alert(alert)
+
+    def event_changed(self, event_id: uuid.UUID) -> None:
+        with new_session() as db:
+            if event := db.get(DetectionEvent, event_id):
+                self._announce_event(event, "update")
 
     def incident_changed(self, incident_id: uuid.UUID) -> None:
         """Someone acted on an incident, so everyone else's screen should follow."""
