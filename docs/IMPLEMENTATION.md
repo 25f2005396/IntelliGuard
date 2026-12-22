@@ -121,7 +121,12 @@
 
 ## Phase 10: enterprise operations
 
-- [ ] Analytics dashboard, reports, full observability
+- [x] Command center with live counts, incidents, events, availability, severity, hours, movement and performance
+- [x] Reports with comparison, printing and CSV export; analytics endpoints
+- [x] History of the system, problems in words, grouped errors, state of tasks and queues, Prometheus format
+- [x] Readiness fails when a task has stopped; the vision process restarts by itself
+- [~] Prometheus format: checked by tests, not yet read by a Prometheus server
+- [~] Errors of the vision process: in the log, not in the list
 
 ## Phase 11: production readiness
 

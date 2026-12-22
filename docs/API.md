@@ -7,7 +7,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 - Errors return `{"error": {"code", "message", "details", "request_id"}}`.
 - `401` not signed in, `403` missing permission, `409` conflict, `422` invalid input, `429` rate limited.
 
-## Implemented (Phases 1 to 9)
+## Implemented (Phases 1 to 10)
 
 | Method and path | Requires |
 |---|---|
@@ -23,7 +23,8 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `PUT /roles/{id}/permissions` | `roles.manage` |
 | `GET /settings`, `GET /settings/timezones`, `PATCH /settings` | `settings.read`, `settings.manage` |
 | `GET /audit-logs` | `audit.read` |
-| `GET /system/status` | `system.read` |
+| `GET /system/status`, `GET /system/history?hours=` (up to 720), `GET /system/errors` | `system.read` |
+| `DELETE /system/errors` | `settings.manage` |
 | `GET /cameras/{id}/tracks?class_name=` | `cameras.view` |
 | `GET /models` | `settings.read` |
 | `GET /cameras`, `/cameras/{id}`, `/cameras/{id}/history`, `/camera-groups` | `cameras.view` |
@@ -60,18 +61,17 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `PUT /analytics/anomalies/{camera_id}`, `POST /analytics/anomalies/{camera_id}/calibrate` | `zones.manage` |
 | `GET /feedback` | `incidents.view` |
 | `PUT /events/{id}/feedback`, `POST /feedback/missed` | `incidents.manage` |
-| `GET /health/live`, `/health/ready` (no base path) | Public |
+| `GET /health/live`, `/health/ready` (no base path) | Public. Ready answers 503 without a database or when a background task has stopped |
+| `GET /metrics` (no base path) | Bearer `IG_METRICS_TOKEN`. 404 when none is set |
+| `GET /analytics/overview` | `analytics.view`; incidents and events only with `incidents.view` |
+| `GET /analytics/events` with `since`, `until`, `camera_id` | `analytics.view` and `incidents.view` |
+| `GET /analytics/cameras` with `since`, `until` | `analytics.view` and `cameras.view` |
+| `GET /reports/summary`, `GET /reports/export?table=events,incidents or cameras` | `analytics.view`, `incidents.view` and `cameras.view` |
 | `GET /datasets`, `GET /experiments`, `GET /experiments/{id}`, `GET /experiments/export` | `research.view` |
 | `GET /datasets/folders`, `POST /datasets`, `PATCH, DELETE /datasets/{id}` | `research.manage` |
 | `POST /experiments`, `POST /experiments/{id}/repeat`, `POST /experiments/{id}/cancel`, `DELETE /experiments/{id}` | `research.manage` |
 | `GET /research/models`, `GET /research/feedback` | `research.view` |
 | `GET /research/feedback/export` | `research.manage` |
-
-## Planned
-
-| Phase | Endpoints |
-|---|---|
-| 10 | `/analytics/overview`, `/analytics/events`, `/analytics/cameras`, `/reports` |
 
 ## Live video
 
@@ -103,6 +103,9 @@ picture, and `captured_at` equals that of the video frame:
 
 A track may also have `pose` (17 joints: x, y, confidence), `activity`, `with_person` (for items) and, only for
 people with `identities.view`, `name`. The channel `associations` announces suggested movements.
+
+Channel `camera.people` sends `{"camera_id", "people"}` when the number of people in a picture changes, at most
+once a second, and `null` when the camera stops.
 
 Channels `events`, `incidents` and `alerts` say that something changed, and go only to people with
 `incidents.view`. They hold IDs, except `alerts`, which carries the whole alert. After connecting, ask

@@ -395,7 +395,39 @@ Unusual movement, 2,500 **simulated** test paths, 1% of normal ones may be repor
 
 Simulated paths say which approach is better at such cases, not how well it works at a real site.
 
-## 13. Decisions
+## 13. Command center, reports and observability
+
+- **Command center.** `GET /analytics/overview` counts what is stored; the live connection says when to ask again.
+  People in view come from the running tracks and are not stored.
+- **Reports.** A period next to the same length of time before it. Printing uses its own colours; exports are CSV
+  with formulas neutralised, and are written to the audit log.
+- **Availability.** The share of the time in which a switched-on camera delivered pictures. Time without any
+  reading for 150 seconds (server off) is not counted, neither as good nor as bad.
+- **Telemetry.** Times of the last 5 minutes are kept in memory. A reading is saved every minute, so a restart
+  loses at most one. "Picture to alert" runs from the time the picture was taken to the saved alert; the way to
+  the browser is not included.
+- **Problems.** Fixed limits (storage, memory, stopped tasks, cameras without pictures, slow alerts, full queues)
+  become sentences on the start page, not only numbers.
+- **Errors.** Grouped by place in the code. The vision process writes its own errors to the log; only its restarts
+  are counted here.
+- **Recovery.** The vision process is restarted after a crash. A stopped task in the API is not restarted: the
+  server reports "not ready", so whatever runs it should restart it.
+- **Limits.** Queues for camera history (10,000) and comparing people (200) drop when full. The queue of
+  events has no limit, because losing an event is worse; above 500 waiting entries a warning appears.
+
+### Measured on this laptop, with 100,000 events in 90 days and 10 cameras read every minute for 7 days
+
+| Request | Median |
+|---|---|
+| Overview | 126 ms |
+| Report over 1, 7, 30, 90 days | 0.14 s, 1.0 s, 1.6 s, 2.5 s |
+| Export of 100,000 events (5.9 MB) | 2.8 s |
+| Export of 20,000 incidents | 0.29 s |
+| History of 30 days (few readings), status | 13 ms, 32 ms |
+
+With one camera, two alerts were stored 69 and 79 ms after their pictures were taken.
+
+## 14. Decisions
 
 | # | Decision | Why | Trade-off |
 |---|---|---|---|
@@ -425,8 +457,9 @@ Simulated paths say which approach is better at such cases, not how well it work
 | 24 | Areas are linked to zones by hand | Needs no calibration of cameras | The map shows the area of an event, not the exact spot |
 | 25 | Own measures instead of pycocotools and TrackEval | No compiler and no further packages needed | Small differences from published numbers are possible |
 | 26 | Datasets stay in folders on the server | They are large, and licences often forbid passing them on | Someone with access to the server must copy them |
+| 27 | Readings and errors in the own database, Prometheus optional | The pages work without further services | Only one reading a minute; no alarms outside the application |
 
-## 14. Risks
+## 15. Risks
 
 | Risk | Impact | Response |
 |---|---|---|
@@ -440,7 +473,7 @@ Simulated paths say which approach is better at such cases, not how well it work
 | Surveillance law and consent | Legal exposure | Retention limits, audit trail, no demographic or emotion inference |
 | SQLite allows one writer | Contention from many cameras | Batch observation writes; PostgreSQL for larger sites |
 
-## 15. Conventions
+## 16. Conventions
 
 - Python: Ruff for lint and format, type hints, 100 columns. TypeScript: strict mode, ESLint.
 - Every schema change is an Alembic migration that also downgrades. A test fails if models and
