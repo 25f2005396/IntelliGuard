@@ -1,6 +1,6 @@
 # IntelliGuard X: architecture
 
-Status: Phases 1 to 5 are built. Sections marked **(planned)** are design, not code.
+Status: all 11 phases are built. What is partly built or untested is marked in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 Progress is tracked in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
 ## 1. Target machine
@@ -43,19 +43,61 @@ Browser ──> Next.js :3000 ──/api proxy──> FastAPI :8000 ──> SQLi
                                          one shared detector on the GPU
                                          last seconds of pictures, cut into evidence
 
-Uploaded videos and evidence: filesystem | MinIO (planned)
+Uploaded videos and evidence: filesystem
 ```
 
 The browser sees a single origin, so the refresh cookie is first-party and CORS stays off.
 
 ### Profiles
 
-| | Local (default) | Production-oriented |
+| | Local (default) | Docker (not run yet) |
 |---|---|---|
-| Database | SQLite in WAL mode | PostgreSQL, with pgvector if semantic search earns it |
-| Evidence | Filesystem | MinIO (planned) |
-| Event bus | Pipes to the vision process | Redis pub/sub (planned) |
-| Background jobs (planned) | In the vision process | Dramatiq on Redis |
+| Database | SQLite in WAL mode | PostgreSQL |
+| Evidence | Filesystem | Volume |
+| Access | This computer only | HTTPS through Caddy |
+| Monitoring | Pages of the application | Also Prometheus and Grafana, if wanted |
+
+Redis and MinIO are left out on purpose: see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+### From a picture to a decision
+
+```mermaid
+flowchart LR
+  camera[Camera] --> capture[Capture thread]
+  subgraph vision[Vision process]
+    capture --> detect[YOLO: people and objects]
+    detect --> track[ByteTrack: numbers]
+    track --> joints[Joints and colours, if needed]
+    capture --> buffer[Last seconds of pictures]
+  end
+  joints --> rules[Rules: zones, boundaries, stays, activities]
+  subgraph api[API process]
+    rules --> event[Event with reasons]
+    event --> correlate[Correlation and priority]
+    correlate --> incident[Incident]
+    incident --> alert[Alert]
+  end
+  buffer --> evidence[Snapshot and clip]
+  event --> evidence
+  alert --> person[Person: checks, judges, resolves]
+  evidence --> person
+  person --> feedback[Judgements] --> lab[Research lab]
+```
+
+### Production
+
+```mermaid
+flowchart LR
+  browser[Browser] -- HTTPS --> caddy[Caddy]
+  caddy -- pages --> web[Next.js]
+  caddy -- /api, video, live --> api[FastAPI]
+  api -- pipes --> vision[Vision process]
+  cameras[Cameras] --> vision
+  api --> db[(PostgreSQL)]
+  api --> files[(Files)]
+  prometheus[Prometheus] -- token --> api
+  grafana[Grafana] --> prometheus
+```
 
 ## 4. Backend
 
@@ -127,7 +169,7 @@ capture thread -> newest picture -> detector (shared, batched) -> tracker (per c
          -> joints (where needed) -> activities, items -> events
          -> clothing colours (linked cameras) -> suggested movements
          -> faces (optional, off by default)  -> possible enrolled people
-     -> correlation and configurable priority                         (planned)
+     -> correlation and configurable priority                         
 ```
 
 - **Detector.** `vision/detector.py` is the only file that uses Ultralytics. One thread serves all cameras
@@ -427,7 +469,23 @@ Simulated paths say which approach is better at such cases, not how well it work
 
 With one camera, two alerts were stored 69 and 79 ms after their pictures were taken.
 
-## 14. Decisions
+## 14. Protection against overload and hostile input
+
+- **Backpressure.** An endpoint runs on one of 40 threads and holds a database connection. The load test found that
+  100 requests at once stopped the server: requests with a connection waited for a thread, while every thread
+  waited for a connection. Now 24 are worked on at once and the pool has 40 connections, so neither can run out.
+- **Slow readings are shared.** Graphics card readings are kept for one second, whoever asks.
+- **Hostile input.** A test sends 15 hostile texts to every parameter and 9 broken bodies to every endpoint of the
+  API. It found that dates at the ends of the calendar caused a server error; all times now have limits.
+- **Password reset.** The mail thread looks up the account, so neither the answer nor its speed tells whether it
+  exists. A request never cancels a link of an administrator.
+- **Known weak points.** The content security policy does not limit scripts, because Next.js needs inline ones
+  without a nonce. No outside expert has tested the application. `npm audit` reported nothing on 22 December 2026;
+  the Python packages were not checked against a list of vulnerabilities.
+
+Results of the load test are in [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## 15. Decisions
 
 | # | Decision | Why | Trade-off |
 |---|---|---|---|
@@ -437,7 +495,7 @@ With one camera, two alerts were stored 69 and 79 ms after their pictures were t
 | 4 | Permission catalogue in code, grants in the database | Code enforces known keys while administrators adjust roles | New keys need a sync, run at start-up |
 | 5 | In-process rate limiter | One API process today | Must move to Redis before running several |
 | 6 | Ignore `X-Forwarded-For` by default | Next.js forwards a client's own header unchanged, which allowed forged audit addresses | Until a reverse proxy is added, every user appears as `127.0.0.1` and shares one sign-in limit |
-| 7 | No Docker files yet | They could not be run here, so could not be verified | Due in Phase 11 |
+| 7 | Docker files are written but marked as untested | Docker is not installed here | They may need corrections on the first build |
 | 8 | Sidebar lists only working pages | A dead link is a false claim | The app looks smaller than the plan |
 | 9 | JPEG frames instead of WebRTC or HLS | Low delay, exact frame times for overlays, no media server | More bandwidth than H.264; revisit for remote sites |
 | 10 | Pipes between API and vision process | No open port and no orphan process | Both run on one machine until Redis is added |
@@ -458,8 +516,9 @@ With one camera, two alerts were stored 69 and 79 ms after their pictures were t
 | 25 | Own measures instead of pycocotools and TrackEval | No compiler and no further packages needed | Small differences from published numbers are possible |
 | 26 | Datasets stay in folders on the server | They are large, and licences often forbid passing them on | Someone with access to the server must copy them |
 | 27 | Readings and errors in the own database, Prometheus optional | The pages work without further services | Only one reading a minute; no alarms outside the application |
+| 28 | No Redis and no MinIO | Nothing would use them with one API process | One API process for each site, until several parts are changed |
 
-## 15. Risks
+## 16. Risks
 
 | Risk | Impact | Response |
 |---|---|---|
@@ -473,7 +532,7 @@ With one camera, two alerts were stored 69 and 79 ms after their pictures were t
 | Surveillance law and consent | Legal exposure | Retention limits, audit trail, no demographic or emotion inference |
 | SQLite allows one writer | Contention from many cameras | Batch observation writes; PostgreSQL for larger sites |
 
-## 16. Conventions
+## 17. Conventions
 
 - Python: Ruff for lint and format, type hints, 100 columns. TypeScript: strict mode, ESLint.
 - Every schema change is an Alembic migration that also downgrades. A test fails if models and

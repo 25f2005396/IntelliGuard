@@ -2,7 +2,7 @@
 
 Adaptive AI surveillance and security intelligence platform, built in tested phases.
 
-**Current state: Phases 1 to 10.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
+**Current state: All 11 phases, with open points.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
 tracking of people, vehicles and bags work. Zones, boundaries, stay limits and schedules turn them into
 events with evidence, alerts and incidents. Falls, running, items left behind, possible movements between
 cameras and optional face recognition work too. Related events are correlated into explained, prioritised
@@ -10,7 +10,8 @@ incidents, and unusual movement is found. Records can be searched in
 plain English. Floor plans show what happens where, and
 heatmaps show how busy places are. Models can be measured and compared on labelled data. The
 command center, reports and health of the server come from stored records and live readings.
-See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for exactly what works.
+See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for exactly what works,
+what works partly and what was not tested.
 
 ## Install
 
@@ -28,6 +29,17 @@ Then open <http://localhost:3000>. API reference: <http://localhost:8000/docs>.
 `setup.ps1` creates `backend\.env` with a random secret and a SQLite database in `storage\`. It keeps
 package caches and temporary files in `.cache\`, off the system drive.
 
+### Everyday use
+
+`dev.ps1` is for changing the code. To use the application, run this instead. It is faster and restarts the API by
+itself:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1
+```
+
+For access from other computers, see [Deployment](docs/DEPLOYMENT.md).
+
 ## Test
 
 ```powershell
@@ -35,7 +47,9 @@ powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 ```
 
 Runs lint, type checks, backend tests, frontend unit tests, and browser tests against the real API with
-a throwaway database. The browser tests use Microsoft Edge and ports 3100 and 8100.
+a throwaway database. The browser tests use Microsoft Edge and ports 3100, 8100
+and 8101. `frontend/e2e/acceptance.spec.ts` goes through the complete workflow, from a network camera to an
+investigated and evaluated incident. `scripts\load_test.py` measures how many cameras and users a computer can serve.
 
 ## Everyday tasks
 
@@ -61,13 +75,14 @@ a throwaway database. The browser tests use Microsoft Edge and ports 3100 and 81
 | Get alerts by email | Set `IG_SMTP_HOST` and the options near it in `backend\.env`, then Your account, Notifications |
 | Let Prometheus read the health | Set `IG_METRICS_TOKEN` in `backend\.env` and read `/metrics` with it as bearer token. Without it the address does not exist |
 | Change how long evidence is kept | `IG_EVIDENCE_RETENTION_DAYS` (30) and `IG_EVENT_RETENTION_DAYS` (180) in `backend\.env` |
-| Reset a password | Users, the row menu, Create password link |
+| Reset a password | Users, the row menu, Create password link. With a mail server, people can do it from the sign-in page |
 | Locked out of every admin account | Run `scripts\create-admin.ps1` on the server |
 | Change the database schema | Edit the models, then in `backend`: `.venv\Scripts\alembic revision --autogenerate -m "..."` |
 | Configure the API | `backend\.env`; all options are in `backend\.env.example` |
 
 ## Documents
 
+- [Deployment](docs/DEPLOYMENT.md): production, models, backup, security checklist and capacity
 - [Architecture](docs/ARCHITECTURE.md): design, decisions, risks and conventions
 - [Database](docs/DATABASE.md)
 - [API](docs/API.md)

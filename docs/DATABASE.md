@@ -3,7 +3,7 @@
 Keys are UUIDs. Timestamps are UTC. Tables are migrated in the phase that first uses them, so the
 schema never contains tables without code behind them.
 
-## Migrated (Phases 1 to 10)
+## Migrated (all phases)
 
 | Table | Key columns | Notes |
 |---|---|---|

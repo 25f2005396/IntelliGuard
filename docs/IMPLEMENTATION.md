@@ -10,7 +10,7 @@
 - [~] PostgreSQL: SQL generation is tested, but nothing has run on a PostgreSQL server
 - [x] Sign-in, rotating refresh tokens, sign-out, session list and revocation, lockout, rate limit
 - [x] One-time password links for new accounts and resets
-- [ ] Password reset by email (sending email works since Phase 4; the reset page is not built)
+- [x] Password reset by email (built in Phase 11)
 - [x] Four roles, editable permissions, protection against privilege escalation
 - [x] User management and deactivation
 - [x] Audit log with filters
@@ -130,7 +130,15 @@
 
 ## Phase 11: production readiness
 
-- [ ] Docker, PostgreSQL, Redis and MinIO profile, security and load testing, final demonstration
+- [x] The complete workflow of the specification, 21 steps, as one browser test with a simulated network camera
+- [x] Production start on Windows that restarts the API by itself
+- [x] Load test for cameras and users; the lock-up it found is fixed and has a test
+- [x] Hostile input to every endpoint; the error it found is fixed
+- [x] Deployment guide with models, backup, security checklist and capacity
+- [~] Docker files with PostgreSQL, HTTPS, Prometheus and Grafana: written and checked in parts, **never built or run**
+- [~] PostgreSQL: the whole schema can be written as its SQL; no server was available
+- [ ] Redis and MinIO: left out on purpose, see the deployment guide
+- [ ] Security test by an outside expert
 
 ## Modules and phases
 
@@ -145,4 +153,4 @@
 | 7 | 19 search, 20 investigator |
 | 8 | 22 digital twin, 23 heatmaps |
 | 9 | 27 benchmarks, 28 feedback, 29 datasets |
-| 10 | 30 command center (complete) |
+| 10 | 30 command center (complete), 31 pages (complete) |

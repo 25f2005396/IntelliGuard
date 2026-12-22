@@ -7,7 +7,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 - Errors return `{"error": {"code", "message", "details", "request_id"}}`.
 - `401` not signed in, `403` missing permission, `409` conflict, `422` invalid input, `429` rate limited.
 
-## Implemented (Phases 1 to 10)
+## Implemented (all phases)
 
 | Method and path | Requires |
 |---|---|
@@ -15,6 +15,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `GET /auth/me` | Signed in |
 | `POST /auth/change-password` | Signed in |
 | `POST /auth/set-password` | One-time link token |
+| `GET /auth/options`, `POST /auth/forgot-password` | Public. The answer does not tell whether the account exists. At most 3 links an hour for each account |
 | `GET /auth/sessions`, `DELETE /auth/sessions/{id}` | Signed in, own sessions |
 | `GET /users`, `GET /users/{id}` | `users.read` |
 | `POST /users`, `PATCH /users/{id}` | `users.manage` |
@@ -72,6 +73,11 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `POST /experiments`, `POST /experiments/{id}/repeat`, `POST /experiments/{id}/cancel`, `DELETE /experiments/{id}` | `research.manage` |
 | `GET /research/models`, `GET /research/feedback` | `research.view` |
 | `GET /research/feedback/export` | `research.manage` |
+
+## Limits
+
+At most 24 requests are worked on at once. Others wait up to 15 seconds, then get 503 with the code `busy` and
+`Retry-After`. Times must lie between the years 1970 and 9000.
 
 ## Live video
 
