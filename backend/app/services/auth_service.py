@@ -4,7 +4,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core import security
@@ -17,6 +17,8 @@ from app.services.context import Actor, RequestInfo
 
 BAD_LOGIN = "Incorrect username or password, or the account is temporarily locked."
 SESSION_ENDED = "Your session has ended. Sign in again."
+RESET_LIFETIME = timedelta(hours=1)
+RESETS_PER_HOUR = 3
 
 
 @dataclass(frozen=True)
@@ -195,6 +197,32 @@ def change_password(db: Session, actor: Actor, current: str, new: str) -> None:
     db.commit()
 
 
+def request_reset(db: Session, identifier: str, request: RequestInfo) -> tuple[User, str] | None:
+    """A link for someone who forgot the password. None if there is no such account."""
+    identifier = identifier.strip().lower()
+    user = db.scalar(select(User).where((User.username == identifier) | (User.email == identifier)))
+    if user is None or not user.is_active:
+        return None
+    now = utcnow()
+    recent = db.scalar(
+        select(func.count(PasswordToken.id)).where(
+            PasswordToken.user_id == user.id, PasswordToken.created_at > now - RESET_LIFETIME
+        )
+    )
+    if (recent or 0) >= RESETS_PER_HOUR:
+        return None  # Nobody can fill the mailbox of someone else.
+    # Earlier links stay valid: anyone may ask, and must not cancel what an administrator issued.
+    token = security.new_secret()
+    db.add(
+        PasswordToken(
+            user_id=user.id, token_hash=security.digest(token), expires_at=now + RESET_LIFETIME
+        )
+    )
+    audit_service.record(db, "auth.request_reset", request, target=("user", user.id, user.username))
+    db.commit()
+    return user, token
+
+
 def create_password_link(db: Session, user: User) -> tuple[str, datetime]:
     """Issue a one-time link token, cancelling earlier ones. The caller commits."""
     now = utcnow()
@@ -223,7 +251,7 @@ def set_password_with_link(
         or not link.user.is_active
     ):
         raise Invalid(
-            "This link has expired or was already used. Ask an administrator for a new one.",
+            "This link has expired or was already used. Get a new one.",
             code="invalid_link",
         )
     user = link.user
@@ -237,6 +265,11 @@ def set_password_with_link(
     if claimed.rowcount != 1:
         db.rollback()
         raise Invalid("This link was already used.", code="invalid_link")
+    db.execute(
+        update(PasswordToken)
+        .where(PasswordToken.user_id == user.id, PasswordToken.used_at.is_(None))
+        .values(used_at=now)
+    )
     user.failed_login_count = 0
     user.locked_until = None
     revoke_sessions(db, user.id)

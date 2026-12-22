@@ -59,7 +59,9 @@ def test_status_without_a_gpu(admin, monkeypatch):
         raise system_service.pynvml.NVMLError_LibraryNotFound
 
     monkeypatch.setattr(system_service.pynvml, "nvmlInit", missing)
+    system_service._gpus.forget()
     assert admin("GET", "/system/status").json()["gpus"] == []
+    system_service._gpus.forget()
 
 
 def test_settings_persist_and_reach_the_workspace(admin):

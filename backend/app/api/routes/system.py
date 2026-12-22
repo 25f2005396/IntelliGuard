@@ -1,11 +1,10 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import AwareDatetime
 
 from app.api.deps import AppRuntime, Db, Paging, requires
 from app.core.permissions import Perm
-from app.schemas.common import Page
+from app.schemas.common import Moment, Page
 from app.schemas.system import (
     AuditOut,
     ErrorOut,
@@ -68,8 +67,8 @@ def audit_logs(
     action: Annotated[str | None, Query(max_length=64)] = None,
     actor: Annotated[str | None, Query(max_length=254)] = None,
     outcome: Literal["success", "failure"] | None = None,
-    since: AwareDatetime | None = None,
-    until: AwareDatetime | None = None,
+    since: Moment | None = None,
+    until: Moment | None = None,
 ) -> Page[AuditOut]:
     rows, total = audit_service.search(
         db, paging, action=action, actor=actor, outcome=outcome, since=since, until=until

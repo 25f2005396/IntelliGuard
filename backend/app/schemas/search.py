@@ -4,10 +4,10 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.camera import ClassName
-from app.schemas.common import ApiInput
+from app.schemas.common import ApiInput, Moment
 from app.schemas.security import Clock, EventOut, EventType, IncidentOut, Severity, Weekday
 
 Text = Annotated[str, Field(min_length=1, max_length=80)]
@@ -27,8 +27,8 @@ class SearchFilters(ApiInput):
     evidence: Literal["any", "clip", "snapshot", "missing"] | None = None
     objects: list[ClassName] = Field(default=[], max_length=11)
     track_number: int | None = Field(None, ge=1)
-    since: AwareDatetime | None = None
-    until: AwareDatetime | None = None
+    since: Moment | None = None
+    until: Moment | None = None
     # Every day between these local times. Runs past midnight when it ends before it starts.
     hours: tuple[Clock, Clock] | None = None
     weekdays: list[Weekday] = Field(default=[], max_length=7)

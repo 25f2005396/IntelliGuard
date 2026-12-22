@@ -1,7 +1,19 @@
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict
+
+
+def _within_reach(value: datetime) -> datetime:
+    if not 1970 <= value.year <= 9000:
+        raise ValueError("Use a date between the years 1970 and 9000")
+    return value
+
+
+# For every time that comes from outside. Dates at the ends of the calendar overflow when they
+# are converted to UTC or when a length of time is added.
+Moment = Annotated[AwareDatetime, AfterValidator(_within_reach)]
 
 
 class ApiModel(BaseModel):

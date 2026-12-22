@@ -36,6 +36,14 @@ class ChangePasswordIn(SecretInput):
     new_password: NewPassword
 
 
+class ForgotPasswordIn(SecretInput):
+    identifier: str = Field(min_length=1, max_length=254)
+
+
+class SignInOptions(BaseModel):
+    password_reset: bool
+
+
 class SetPasswordIn(SecretInput):
     token: str = Field(min_length=20, max_length=128)
     new_password: NewPassword

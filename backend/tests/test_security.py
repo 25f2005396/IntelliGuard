@@ -2,11 +2,9 @@
 
 import hashlib
 import sys
-import threading
 import time
 import uuid
 from datetime import timedelta
-from email import message_from_bytes
 from itertools import count
 
 import cv2
@@ -21,6 +19,7 @@ from app.services import evidence_service, security_monitor
 from app.vision.recorder import ENCODERS, Encoder, Recorder, write_clip
 from app.vision.sources import to_jpeg
 from tests.conftest import error_code, role_id
+from tests.mail import mail_server  # noqa: F401
 from tests.media import picture
 from tests.test_cameras import (
     add_camera,
@@ -592,47 +591,6 @@ def test_a_failing_write_does_not_stop_later_ones(app, admin, camera, monkeypatc
 
 
 # Email
-
-
-class MailServer:
-    """Accepts mail like an SMTP server on this computer."""
-
-    def __init__(self):
-        import socket
-
-        self.mails, self._socket = [], socket.create_server(("127.0.0.1", 0))
-        self.port = self._socket.getsockname()[1]
-        threading.Thread(target=self._run, daemon=True).start()
-
-    def _run(self):
-        while True:
-            try:
-                connection, _ = self._socket.accept()
-            except OSError:
-                return
-            with connection, connection.makefile("rb") as lines:
-                connection.sendall(b"220 test\r\n")
-                for line in lines:
-                    word = line[:4].upper()
-                    if word == b"DATA":
-                        connection.sendall(b"354 go\r\n")
-                        body = b"".join(iter(lines.readline, b".\r\n"))
-                        self.mails.append(message_from_bytes(body))
-                    connection.sendall(b"221 bye\r\n" if word == b"QUIT" else b"250 ok\r\n")
-                    if word == b"QUIT":
-                        break
-
-
-@pytest.fixture
-def mail_server(monkeypatch):
-    server = MailServer()
-    monkeypatch.setenv("IG_SMTP_HOST", "127.0.0.1")
-    monkeypatch.setenv("IG_SMTP_PORT", str(server.port))
-    monkeypatch.setenv("IG_SMTP_SECURITY", "none")
-    monkeypatch.setenv("IG_PUBLIC_URL", "https://guard.example/")
-    get_settings.cache_clear()
-    yield server
-    server._socket.close()
 
 
 def test_emails_go_to_those_who_asked(mail_server, app, admin, make_user, camera):

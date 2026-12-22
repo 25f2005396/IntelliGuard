@@ -1,10 +1,11 @@
-"""Optional alerts by email. Holds no pictures and no names of people, only a link."""
+"""Optional emails: alerts, without pictures or names of people, and links to reset a password."""
 
 import logging
 import queue
 import smtplib
 import ssl
 import threading
+from collections.abc import Callable
 from email.message import EmailMessage
 
 from sqlalchemy import select
@@ -15,6 +16,8 @@ from app.database.session import new_session
 from app.models import User
 from app.models.security import SEVERITIES
 from app.schemas.security import AlertOut
+from app.services import auth_service
+from app.services.context import RequestInfo
 from app.services.workers import Worker
 
 logger = logging.getLogger("intelliguard.email")
@@ -27,7 +30,7 @@ class Mailer:
 
     def __init__(self) -> None:
         self.enabled = bool(get_settings().smtp_host)
-        self._queue: queue.Queue[AlertOut | None] = queue.Queue(1000)
+        self._queue: queue.Queue[Callable[[], None] | None] = queue.Queue(1000)
         self._closing = threading.Event()
         self._thread = threading.Thread(target=self._run, name="mail", daemon=True)
         if self.enabled:
@@ -38,10 +41,28 @@ class Mailer:
         return Worker("mail", self._thread, self._queue)
 
     def alert(self, alert: AlertOut) -> None:
+        self._add(lambda: self._send_alert(alert))
+
+    def reset_password(self, identifier: str, request: RequestInfo) -> None:
+        self._add(lambda: self._send_reset(identifier, request))
+
+    def _send_alert(self, alert: AlertOut) -> None:
+        for address in recipients(alert.severity):
+            self._deliver(compose(alert, address))
+
+    def _send_reset(self, identifier: str, request: RequestInfo) -> None:
+        with new_session() as db:
+            if (found := auth_service.request_reset(db, identifier, request)) is None:
+                return
+            user, token = found
+            message = compose_reset(user.email, token)
+        self._deliver(message)
+
+    def _add(self, task: Callable[[], None]) -> None:
         if not self.enabled:
             return
         try:
-            self._queue.put_nowait(alert)
+            self._queue.put_nowait(task)
         except queue.Full:
             logger.error("too many emails are waiting; one was dropped")
 
@@ -55,12 +76,11 @@ class Mailer:
             self._thread.join(5)
 
     def _run(self) -> None:
-        while (alert := self._queue.get()) is not None:
+        while (task := self._queue.get()) is not None:
             try:
-                for address in recipients(alert.severity):
-                    self._deliver(compose(alert, address))
+                task()
             except Exception:
-                logger.exception("alert emails could not be sent")
+                logger.exception("an email could not be sent")
             finally:
                 self._queue.task_done()
         self._queue.task_done()
@@ -99,6 +119,20 @@ def compose(alert: AlertOut, address: str) -> EmailMessage:
         f"Reported: {alert.created_at:%Y-%m-%d %H:%M:%S} UTC\n\n"
         f"{settings.public_url.rstrip('/')}/incidents/{alert.incident_id}\n\n"
         "This is an automatic observation. A person has not checked it yet.\n"
+    )
+    return message
+
+
+def compose_reset(address: str, token: str) -> EmailMessage:
+    settings = get_settings()
+    message = EmailMessage()
+    message["Subject"] = "Set a new password for IntelliGuard X"
+    message["From"] = settings.smtp_from
+    message["To"] = address
+    message.set_content(
+        "Someone asked for a new password for your account. The link works once, for one hour:\n\n"
+        f"{settings.public_url.rstrip('/')}/set-password#token={token}\n\n"
+        "If it was not you, ignore this message. Your password stays as it is.\n"
     )
     return message
 

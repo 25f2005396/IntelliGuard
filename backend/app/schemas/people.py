@@ -5,7 +5,7 @@ from typing import Literal, Self
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from app.schemas.common import ApiInput, ApiModel
+from app.schemas.common import ApiInput, ApiModel, Moment
 
 Review = Literal["possible", "confirmed", "rejected"]
 
@@ -64,8 +64,8 @@ class IdentityIn(ApiInput):
     reference: str = Field("", max_length=80)
     consent_given: Literal[True] = Field(description="The person agreed to be recognised")
     consent_note: str = Field(min_length=3, max_length=400)
-    consent_at: AwareDatetime
-    expires_at: AwareDatetime
+    consent_at: Moment
+    expires_at: Moment
     is_active: bool = True
 
 

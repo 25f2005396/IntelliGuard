@@ -4,7 +4,9 @@ import logging
 import shutil
 import threading
 import time
+from collections.abc import Callable
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Any
 
 import psutil
@@ -74,6 +76,23 @@ def database_latency_ms(db: Session) -> float:
     return round((time.perf_counter() - started) * 1000, 2)
 
 
+class Recent[T]:
+    """Keeps a slow reading for a second, so that many viewers cost no more than one."""
+
+    def __init__(self, read: Callable[[], T]) -> None:
+        self._read, self._lock = read, threading.Lock()
+        self._value: tuple[float, T] | None = None
+
+    def get(self) -> T:
+        with self._lock:
+            if self._value is None or time.monotonic() - self._value[0] >= 1:
+                self._value = (time.monotonic(), self._read())
+            return self._value[1]
+
+    def forget(self) -> None:
+        self._value = None
+
+
 def read_gpus() -> list[GpuOut]:
     try:
         pynvml.nvmlInit()
@@ -104,18 +123,12 @@ def read_gpus() -> list[GpuOut]:
         pynvml.nvmlShutdown()
 
 
+_gpus = Recent(read_gpus)
+
+
 def read_vision(runtime: Runtime) -> VisionOut:
     supervisor = runtime.supervisor
-    try:
-        # On Windows the virtual environment starts Python through a small launcher process.
-        process = psutil.Process(supervisor.pid) if supervisor.pid else None
-        memory = (
-            sum(p.memory_info().rss for p in (process, *process.children(recursive=True)))
-            if process
-            else None
-        )
-    except psutil.Error:
-        memory = None
+    memory = _memory_of(supervisor.pid, int(time.monotonic() / 5)) if supervisor.pid else None
     return VisionOut(
         state=supervisor.state,
         restarts=supervisor.restarts,
@@ -125,6 +138,17 @@ def read_vision(runtime: Runtime) -> VisionOut:
         video_viewers=runtime.frames.viewer_count,
         live_connections=runtime.messages.client_count,
     )
+
+
+@lru_cache(maxsize=4)
+def _memory_of(pid: int, _period: int) -> int | None:
+    """Looks through all processes of the computer, so only once in 5 seconds."""
+    try:
+        # On Windows the virtual environment starts Python through a small launcher process.
+        process = psutil.Process(pid)
+        return sum(p.memory_info().rss for p in (process, *process.children(recursive=True)))
+    except psutil.Error:
+        return None
 
 
 def get_status(db: Session, runtime: Runtime) -> SystemStatusOut:
@@ -151,7 +175,7 @@ def get_status(db: Session, runtime: Runtime) -> SystemStatusOut:
         process_memory_bytes=_process.memory_info().rss,
         storage_used_bytes=disk.used,
         storage_total_bytes=disk.total,
-        gpus=read_gpus(),
+        gpus=_gpus.get(),
         vision=read_vision(runtime),
         active_users=db.scalar(select(func.count(User.id)).where(User.is_active)) or 0,
         active_sessions=db.scalar(

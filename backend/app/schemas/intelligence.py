@@ -5,7 +5,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, Field, model_validator
 
-from app.schemas.common import ApiInput, ApiModel
+from app.schemas.common import ApiInput, ApiModel, Moment
 from app.schemas.security import EventType, Severity
 
 Scope = Literal["same_object", "same_camera", "linked_cameras"]
@@ -100,5 +100,5 @@ class MissedIn(ApiInput):
 
     camera_id: uuid.UUID
     event_type: EventType
-    occurred_at: AwareDatetime
+    occurred_at: Moment
     note: Text = ""

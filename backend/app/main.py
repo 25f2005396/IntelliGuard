@@ -18,7 +18,7 @@ from alembic.script import ScriptDirectory
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
@@ -38,6 +38,7 @@ from app.api.routes import (
     system,
     users,
 )
+from app.core.backpressure import BackpressureMiddleware
 from app.core.config import BACKEND_DIR, get_settings
 from app.core.errors import AppError, NotFound, Unauthorized
 from app.core.logging import RequestContextMiddleware, configure_logging, request_id_var
@@ -138,6 +139,12 @@ def create_app() -> FastAPI:
         logger.warning("integrity error: %s", type(exc.orig).__name__)
         return _error(409, "conflict", "This conflicts with a change made at the same time.")
 
+    @app.exception_handler(DataError)
+    async def data_error(_: Request, exc: DataError) -> JSONResponse:
+        # PostgreSQL refuses, for example, zero bytes in text, which SQLite accepts.
+        logger.warning("data error: %s", type(exc.orig).__name__)
+        return _error(422, "validation_error", "Some fields are not valid.")
+
     @app.middleware("http")
     async def unhandled_errors(request: Request, call_next: Any) -> Any:
         try:
@@ -146,6 +153,7 @@ def create_app() -> FastAPI:
             logger.exception("unhandled error")
             return _error(500, "internal_error", "Something went wrong on the server.")
 
+    app.add_middleware(BackpressureMiddleware)
     app.add_middleware(RequestContextMiddleware)
 
     v1 = APIRouter(prefix="/api/v1")

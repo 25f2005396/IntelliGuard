@@ -1,3 +1,4 @@
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
@@ -10,6 +11,7 @@ from app.database.base import utcnow
 from app.database.session import new_session
 from app.models import PasswordToken, User, UserSession
 from tests.conftest import PASSWORD, Api, error_code, role_id
+from tests.mail import mail_server  # noqa: F401
 
 LOGIN, REFRESH = "/api/v1/auth/login", "/api/v1/auth/refresh"
 
@@ -193,3 +195,61 @@ def test_sessions_can_be_listed_and_revoked_by_their_owner_only(admin, app, make
     assert viewer("DELETE", f"/auth/sessions/{target}").status_code == 404
     assert admin("DELETE", f"/auth/sessions/{target}").status_code == 204
     assert other("GET", "/auth/me").status_code == 401
+
+
+# Password reset by email
+
+
+def link_in(mail):
+    return re.search(r"https://guard\.example/set-password#token=(\S+)", mail.get_content())[1]
+
+
+def test_a_forgotten_password_is_reset_by_email(mail_server, app, client, make_user):
+    make_user("viewer", "vera")
+
+    def ask(identifier):
+        response = client.post("/api/v1/auth/forgot-password", json={"identifier": identifier})
+        app.state.runtime.security.mailer.flush()
+        return response.status_code, response.content
+
+    assert client.get("/api/v1/auth/options").json() == {"password_reset": True}
+    # The answer does not tell whether the account exists.
+    assert ask("nobody") == ask(" VERA@example.com ") == (202, b"null")
+    (mail,) = mail_server.mails
+    assert mail["To"] == "vera@example.com"
+    new = "seven quiet lanterns"
+    body = {"token": link_in(mail), "new_password": new}
+    assert client.post("/api/v1/auth/set-password", json=body).status_code == 204
+    signed_in = {"identifier": "vera", "password": new}
+    assert client.post("/api/v1/auth/login", json=signed_in).status_code == 200
+    assert client.post("/api/v1/auth/set-password", json=body).status_code == 422
+    # Nobody can fill a mailbox. The link of the administrator was the first of three in this hour.
+    for _ in range(4):
+        ask("vera")
+    assert len(mail_server.mails) == 2
+
+
+def test_asking_for_a_reset_keeps_the_link_of_an_administrator(mail_server, app, client, admin):
+    created = admin(
+        "POST",
+        "/users",
+        json={
+            "email": "nina@example.com",
+            "username": "nina",
+            "full_name": "Nina",
+            "role_id": role_id(admin, "viewer"),
+        },
+    ).json()
+    client.post("/api/v1/auth/forgot-password", json={"identifier": "nina"})
+    app.state.runtime.security.mailer.flush()
+    first, second = created["password_link"]["token"], link_in(mail_server.mails[0])
+    path, new = "/api/v1/auth/set-password", "seven quiet lanterns"
+    assert client.post(path, json={"token": first, "new_password": new}).status_code == 204
+    # Once the password is set, no other link works.
+    assert client.post(path, json={"token": second, "new_password": new}).status_code == 422
+
+
+def test_without_a_mail_server_no_reset_is_offered(client):
+    assert client.get("/api/v1/auth/options").json() == {"password_reset": False}
+    response = client.post("/api/v1/auth/forgot-password", json={"identifier": "root"})
+    assert response.status_code == 202

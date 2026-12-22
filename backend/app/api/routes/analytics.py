@@ -4,7 +4,6 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import AwareDatetime
 
 from app.api.deps import AppRuntime, Db, requires
 from app.core.permissions import Perm
@@ -14,6 +13,7 @@ from app.schemas.analytics import (
     OverviewOut,
     ReportOut,
 )
+from app.schemas.common import Moment
 from app.services import analytics_service
 from app.services.context import Actor
 
@@ -32,8 +32,8 @@ def overview(actor: Analyst, db: Db, runtime: AppRuntime) -> OverviewOut:
 def events(
     _: Insider,
     db: Db,
-    since: AwareDatetime,
-    until: AwareDatetime,
+    since: Moment,
+    until: Moment,
     camera_id: uuid.UUID | None = None,
 ) -> EventAnalyticsOut:
     return analytics_service.events(db, since, until, camera_id)
@@ -41,7 +41,7 @@ def events(
 
 @router.get("/analytics/cameras")
 def cameras(
-    actor: Analyst, db: Db, runtime: AppRuntime, since: AwareDatetime, until: AwareDatetime
+    actor: Analyst, db: Db, runtime: AppRuntime, since: Moment, until: Moment
 ) -> CamerasAnalyticsOut:
     """How reliably each camera delivered pictures."""
     actor.require(Perm.CAMERAS_VIEW)
@@ -51,9 +51,7 @@ def cameras(
 
 
 @router.get("/reports/summary")
-def report(
-    actor: Insider, db: Db, runtime: AppRuntime, since: AwareDatetime, until: AwareDatetime
-) -> ReportOut:
+def report(actor: Insider, db: Db, runtime: AppRuntime, since: Moment, until: Moment) -> ReportOut:
     actor.require(Perm.CAMERAS_VIEW)
     return analytics_service.report(db, actor, since, until, runtime)
 
@@ -63,8 +61,8 @@ def export(
     actor: Insider,
     db: Db,
     runtime: AppRuntime,
-    since: AwareDatetime,
-    until: AwareDatetime,
+    since: Moment,
+    until: Moment,
     table: Annotated[Literal["events", "incidents", "cameras"], Query()],
 ) -> Response:
     actor.require(Perm.CAMERAS_VIEW)

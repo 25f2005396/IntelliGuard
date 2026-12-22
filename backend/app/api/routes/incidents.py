@@ -5,11 +5,10 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
-from pydantic import AwareDatetime
 
 from app.api.deps import AppRuntime, Db, Paging, requires
 from app.core.permissions import Perm
-from app.schemas.common import Page, PageParams
+from app.schemas.common import Moment, Page, PageParams
 from app.schemas.security import (
     ActivityOut,
     AlertOut,
@@ -72,8 +71,8 @@ def list_events(
     camera_id: uuid.UUID | None = None,
     type: EventType | None = None,
     severity: Severity | None = None,
-    since: AwareDatetime | None = None,
-    until: AwareDatetime | None = None,
+    since: Moment | None = None,
+    until: Moment | None = None,
 ) -> Page[EventOut]:
     rows, total = incident_service.list_events(
         db, paging, camera_id=camera_id, kind=type, severity=severity, since=since, until=until
@@ -132,8 +131,8 @@ def list_incidents(
     camera_id: uuid.UUID | None = None,
     mine: bool = False,
     search: Annotated[str | None, Query(max_length=100)] = None,
-    since: AwareDatetime | None = None,
-    until: AwareDatetime | None = None,
+    since: Moment | None = None,
+    until: Moment | None = None,
 ) -> Page[IncidentOut]:
     rows, total = incident_service.list_incidents(
         db,

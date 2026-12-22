@@ -11,6 +11,8 @@ PUBLIC = {
     "/api/v1/auth/refresh",
     "/api/v1/auth/logout",
     "/api/v1/auth/set-password",
+    "/api/v1/auth/forgot-password",
+    "/api/v1/auth/options",
 }
 # (method, path, roles besides super_admin that may call it)
 ADMINS = {"security_admin"}

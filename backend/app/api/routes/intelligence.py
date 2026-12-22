@@ -4,11 +4,10 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import AwareDatetime
 
 from app.api.deps import AppRuntime, Db, Paging, requires
 from app.core.permissions import Perm
-from app.schemas.common import Page
+from app.schemas.common import Moment, Page
 from app.schemas.intelligence import (
     AnomalyCameraOut,
     AnomalySettingsIn,
@@ -117,7 +116,7 @@ def list_feedback(
     verdict: Verdict | None = None,
     event_type: EventType | None = None,
     camera_id: uuid.UUID | None = None,
-    since: AwareDatetime | None = None,
+    since: Moment | None = None,
 ) -> Page[FeedbackOut]:
     rows, total = feedback_service.list_feedback(
         db, paging, verdict=verdict, event_type=event_type, camera_id=camera_id, since=since

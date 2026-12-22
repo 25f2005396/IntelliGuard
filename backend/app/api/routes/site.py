@@ -5,13 +5,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse
-from pydantic import AwareDatetime
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import Db, requires
 from app.core.errors import Invalid
 from app.core.permissions import Perm
 from app.database.session import new_session
+from app.schemas.common import Moment
 from app.schemas.site import FloorPlanIn, FloorPlanOut, HeatmapOut, LayoutIn, MapStateOut, Subject
 from app.services import camera_service, floor_service, movement_service
 from app.services.context import Actor
@@ -89,8 +89,8 @@ def heatmap(
     _: Analyst,
     db: Db,
     camera_id: uuid.UUID,
-    since: AwareDatetime,
-    until: AwareDatetime,
+    since: Moment,
+    until: Moment,
     subject: Subject = "person",
     compare: bool = False,
 ) -> HeatmapOut:

@@ -4,11 +4,10 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import AwareDatetime
 
 from app.api.deps import AppRuntime, Db, Paging, requires
 from app.core.permissions import Perm
-from app.schemas.common import Page
+from app.schemas.common import Moment, Page
 from app.schemas.research import (
     DatasetChange,
     DatasetIn,
@@ -129,7 +128,7 @@ def list_models(_: Viewer, db: Db) -> ModelsOut:
 
 
 @router.get("/research/feedback")
-def quality(_: Viewer, db: Db, since: AwareDatetime | None = None) -> FeedbackQualityOut:
+def quality(_: Viewer, db: Db, since: Moment | None = None) -> FeedbackQualityOut:
     return research_service.quality(db, since)
 
 
