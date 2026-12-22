@@ -6,6 +6,7 @@ import secrets
 import shutil
 import sys
 import tempfile
+from importlib.util import find_spec
 from pathlib import Path
 
 backend = Path(__file__).resolve().parents[2] / "backend"
@@ -47,10 +48,22 @@ def write_footage(path: Path, frames: int, size: tuple[int, int], grain: int) ->
     writer.release()
 
 
+def write_street(path: Path) -> None:
+    """The camera pans to and fro over a photo with people and a bus, which YOLO comes with."""
+    library = Path(find_spec("ultralytics").submodule_search_locations[0])
+    photo = cv2.resize(cv2.imread(str(library / "assets" / "bus.jpg")), (1080, 1440))[480:1200]
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter.fourcc(*"MJPG"), 10, (960, 720))
+    for step in range(120):
+        left = 2 * min(step, 120 - step)
+        writer.write(photo[:, left : left + 960])
+    writer.release()
+
+
 footage = Path(__file__).resolve().parents[2] / ".cache" / "e2e"
 footage.mkdir(parents=True, exist_ok=True)
 write_footage(footage / "small.avi", 100, (640, 360), 0)
 write_footage(footage / "large.avi", 40, (1280, 720), 255)
+write_street(footage / "street.avi")
 
 account = json.loads(Path(__file__).with_name("account.json").read_text())
 command.upgrade(Config(backend / "alembic.ini"), "head")

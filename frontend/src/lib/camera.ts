@@ -20,6 +20,19 @@ const ERRORS: Record<string, string> = {
   timed_out: "The camera took too long to answer.",
 };
 
+export const CLASSES = ["person", "bicycle", "car", "motorcycle", "bus", "truck", "backpack", "handbag", "suitcase"];
+
+const DETECTOR_ERRORS: Record<string, string> = {
+  model_missing: "The model file is missing. Run scripts\\setup.ps1 on the server.",
+  model_changed: "The model file is not the published one, so it was not loaded. Run scripts\\setup.ps1 on the server.",
+  packages_missing: "PyTorch or Ultralytics is not installed. Run scripts\\setup.ps1 on the server.",
+  gpu_unavailable: "The server is set to use a GPU, but none is available.",
+  out_of_memory: "The GPU ran out of memory. Choose a smaller model or run fewer cameras.",
+};
+
+export const describeDetectorError = (code: string | null) =>
+  DETECTOR_ERRORS[code ?? ""] ?? "The detector failed unexpectedly and will be started again.";
+
 export const describeError = (code: string | null) => (code ? (ERRORS[code] ?? "The camera failed unexpectedly.") : null);
 
 export function describeSource(camera: Camera): string {

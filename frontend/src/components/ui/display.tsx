@@ -16,7 +16,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 export function Panel({ title, actions, children, className }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-md border border-line bg-panel", className)}>
+    <section aria-label={title} className={cn("rounded-md border border-line bg-panel", className)}>
       {title && (
         <div className="flex min-h-11 items-center justify-between gap-3 border-b border-line px-4">
           <h2 className="font-semibold">{title}</h2>

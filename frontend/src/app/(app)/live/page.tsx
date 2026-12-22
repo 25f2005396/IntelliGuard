@@ -3,6 +3,7 @@ import { ArrowLeft, Expand, Maximize2 } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { CameraView } from "@/components/camera-view";
+import { DetectorNotice, OverlayButtons } from "@/components/detection";
 import { Button } from "@/components/ui/button";
 import { Empty, PageHeader, Panel, QueryView } from "@/components/ui/display";
 import { Select } from "@/components/ui/form";
@@ -39,6 +40,7 @@ function Wall({ cameras }: { cameras: Camera[] }) {
 
   return (
     <>
+      <DetectorNotice cameras={shown} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {single ? (
           <Button onClick={() => setExpanded(null)}>
@@ -59,7 +61,8 @@ function Wall({ cameras }: { cameras: Camera[] }) {
             ))}
           </div>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <OverlayButtons />
           <Select aria-label="Video quality" value={quality} onChange={(e) => setQuality(e.target.value as Quality)} className="h-8 w-48 text-[13px]">
             <option value="auto">Automatic quality</option>
             <option value="preview">Lower quality</option>

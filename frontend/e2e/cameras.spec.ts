@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
 });
 
-async function addVideoCamera(page: Page, name: string, file: string) {
+async function addVideoCamera(page: Page, name: string, file: string, types: string[] = []) {
   await page.goto("/cameras");
   await page.getByRole("button", { name: "Add camera" }).click();
   const dialog = page.getByRole("dialog");
@@ -21,6 +21,7 @@ async function addVideoCamera(page: Page, name: string, file: string) {
   await dialog.getByLabel("Source").selectOption("Video file");
   await dialog.getByLabel("Video", { exact: true }).setInputFiles(footage(file));
   await expect(dialog.getByText(`Uploaded ${file}`)).toBeVisible({ timeout: 20_000 });
+  for (const type of types) await dialog.getByLabel(type, { exact: true }).check();
   await dialog.getByRole("button", { name: "Test connection" }).click();
   await expect(dialog.getByText("Connection works")).toBeVisible({ timeout: 15_000 });
   await dialog.getByRole("button", { name: "Add camera" }).click();
@@ -110,4 +111,36 @@ test("groups can be created and assigned", async ({ page }) => {
   await page.getByRole("button", { name: "Save changes" }).click();
   await page.getByLabel("Filter by group").selectOption("Warehouse");
   await expect(page.getByRole("row", { name: /Aisle/ }).getByText("Warehouse")).toBeVisible();
+});
+
+/** How many pixels of the overlay are drawn on. */
+const drawn = (overlay: Locator) =>
+  overlay.evaluate((c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data.filter((v, i) => i % 4 === 3 && v > 0).length);
+
+test("people are detected, tracked and shown with their history", async ({ page }) => {
+  test.setTimeout(120_000); // Loading the model takes about 20 seconds.
+  await addVideoCamera(page, "Bus stop", "street.avi", ["bus"]);
+  await page.getByRole("button", { name: "Start Bus stop" }).click();
+  await page.getByRole("link", { name: "Bus stop" }).click();
+  await expect(page.getByText(/^[34] people, 1 bus$|^1 bus, [34] people$/)).toBeVisible({ timeout: 90_000 });
+  const overlay = page.getByTestId("overlay");
+  expect(await drawn(overlay)).toBeGreaterThan(1000);
+
+  const history = page.getByRole("region", { name: "Tracking history" });
+  await expect(history.getByRole("cell", { name: "person 1", exact: true }).first()).toBeVisible({ timeout: 15_000 });
+  await history.getByLabel("Filter by type").selectOption("bus");
+  await expect(history.getByRole("cell", { name: /^bus / }).first()).toBeVisible();
+  await expect(history.getByRole("cell", { name: /^person / })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Boxes" }).click();
+  await expect.poll(() => drawn(overlay)).toBe(0);
+  await page.getByRole("button", { name: "Boxes" }).click();
+  await expect.poll(() => drawn(overlay)).toBeGreaterThan(1000);
+
+  await page.goto("/system");
+  await expect(page.getByText("frames per second").first()).toBeVisible({ timeout: 15_000 });
+  await page.goto("/settings");
+  await expect(page.getByRole("radio", { name: /yolo26s/ })).toBeChecked();
+  await page.goto("/cameras");
+  await page.getByRole("button", { name: "Stop Bus stop" }).click();
 });

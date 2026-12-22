@@ -3,7 +3,33 @@ import { HostMeters } from "@/components/host-meters";
 import { Facts, PageHeader, Panel, QueryView, Status } from "@/components/ui/display";
 import { useMe } from "@/hooks/use-me";
 import { useSystemStatus } from "@/hooks/use-system-status";
+import { describeDetectorError } from "@/lib/camera";
 import { formatBytes, formatDateTime, formatDuration } from "@/lib/format";
+import type { DetectorStatus } from "@/types/api";
+
+function DetectorFacts({ detector: d }: { detector: DetectorStatus }) {
+  const measured = (value: number | null, unit: string) => (value === null ? "None" : `${value} ${unit}`);
+  const state = {
+    idle: "Idle, no camera uses it",
+    loading: "Loading the model",
+    ready: "Running",
+    failed: `Failed. ${describeDetectorError(d.error)}`,
+  }[d.state];
+  return (
+    <Facts
+      items={[
+        ["State", state],
+        ["Model", d.model ?? "None"],
+        ["Runs on", d.device ?? "None"],
+        ["Analysed", measured(d.frames_per_second, "frames per second")],
+        ["Skipped to stay current", measured(d.skipped_per_second, "frames per second")],
+        ["Time per batch", measured(d.inference_ms, "ms")],
+        ["Frames per batch", d.batch_size ?? "None"],
+        ["Time in use", measured(d.busy_percent, "%")],
+      ]}
+    />
+  );
+}
 
 export default function SystemPage() {
   const { can, workspace } = useMe();
@@ -21,6 +47,11 @@ export default function SystemPage() {
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <Panel title="Resources">
               <HostMeters status={s} />
+            </Panel>
+            <Panel title="Detector">
+              <div className="p-4">
+                <DetectorFacts detector={s.vision.detector} />
+              </div>
             </Panel>
             <Panel title="Service">
               <div className="p-4">

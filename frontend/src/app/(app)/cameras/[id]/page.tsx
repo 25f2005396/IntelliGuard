@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { EditAndRemove, PowerButton } from "@/components/camera-actions";
 import { CameraView } from "@/components/camera-view";
+import { DetectorNotice, OverlayButtons, TrackHistory } from "@/components/detection";
 import { Cell, Empty, Facts, PageHeader, Pagination, Panel, QueryView, Status, Table } from "@/components/ui/display";
 import { useMe } from "@/hooks/use-me";
 import { useVideoStream } from "@/hooks/use-video-stream";
@@ -62,15 +63,18 @@ function CameraDetails({ camera }: { camera: Camera }) {
         title={camera.name}
         description={[camera.location, camera.group?.name].filter(Boolean).join(", ") || undefined}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {camera.detection.enabled && <OverlayButtons />}
             <PowerButton camera={camera} />
             <EditAndRemove camera={camera} onRemoved={() => router.replace("/cameras")} />
           </div>
         }
       />
+      <DetectorNotice cameras={[camera]} />
       <div className="grid items-start gap-4 xl:grid-cols-[1fr_22rem]">
         <div className="min-w-0 space-y-4">
           <CameraView camera={camera} register={register} interrupted={interrupted} />
+          <TrackHistory camera={camera} />
           <History camera={camera} />
         </div>
         <Panel title="Details">
@@ -85,6 +89,14 @@ function CameraDetails({ camera }: { camera: Camera }) {
                 ["Received", measured(live.captured_fps, "fps")],
                 ["Processed", `${measured(live.processed_fps, "fps")} (limit ${camera.target_fps})`],
                 ["Processing time", measured(live.latency_ms, "ms per frame")],
+                ["Detection", camera.detection.enabled ? camera.detection.classes.join(", ") : "Off"],
+                ...(camera.detection.enabled
+                  ? ([
+                      ["Minimum confidence", `${Math.round(camera.detection.confidence * 100)}%`],
+                      ["Analysed", `${measured(live.detection_fps, "fps")} (limit ${camera.detection.fps})`],
+                      ["Detection delay", measured(live.detection_delay_ms, "ms")],
+                    ] as [string, string][])
+                  : []),
                 ["Maximum width", `${camera.max_width} pixels`],
                 ["Last connected", formatDateTime(camera.last_connected_at, workspace.timezone)],
               ]}

@@ -1,12 +1,14 @@
 import { create } from "zustand";
-import type { Camera, CameraStatus } from "@/types/api";
+import type { Camera, CameraStatus, DetectorStatus } from "@/types/api";
 
 type LiveState = {
   /** "waiting" until the first snapshot; "interrupted" after losing the connection. */
   state: "waiting" | "live" | "interrupted";
   cameras: Record<string, CameraStatus>;
+  detector: DetectorStatus | null;
   replace: (statuses: CameraStatus[]) => void;
   update: (status: CameraStatus) => void;
+  setDetector: (detector: DetectorStatus) => void;
   interrupt: () => void;
   reset: () => void;
 };
@@ -14,14 +16,16 @@ type LiveState = {
 export const useLive = create<LiveState>((set) => ({
   state: "waiting",
   cameras: {},
+  detector: null,
   replace: (statuses) =>
     set({ state: "live", cameras: Object.fromEntries(statuses.map((s) => [s.camera_id, s])) }),
   update: (status) => set((s) => ({ cameras: { ...s.cameras, [status.camera_id]: status } })),
+  setDetector: (detector) => set({ detector }),
   interrupt: () => set({ state: "interrupted" }),
-  reset: () => set({ state: "waiting", cameras: {} }),
+  reset: () => set({ state: "waiting", cameras: {}, detector: null }),
 }));
 
-const OFF = { status: "stopped", error: null, width: null, height: null, captured_fps: null, processed_fps: null, latency_ms: null } as const;
+const OFF = { status: "stopped", error: null, width: null, height: null, captured_fps: null, processed_fps: null, latency_ms: null, detection_fps: null, detection_delay_ms: null } as const;
 
 /** The newest known state: pushed updates first, else what came with the camera itself. */
 export function useCameraLive(camera: Camera): CameraStatus {

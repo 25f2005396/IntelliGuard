@@ -9,7 +9,7 @@ import { Field, FormError, Input, Select } from "@/components/ui/form";
 import { useAction } from "@/hooks/use-action";
 import { useCameraGroups } from "@/hooks/use-cameras";
 import { api, ApiError, uploadVideo } from "@/lib/api";
-import { describeError, describeSource } from "@/lib/camera";
+import { CLASSES, describeError, describeSource } from "@/lib/camera";
 import { formatBytes } from "@/lib/format";
 import type { Camera, CameraSource, CameraTest, Video } from "@/types/api";
 
@@ -20,6 +20,10 @@ const schema = z
     group_id: z.string(),
     max_width: z.string(),
     target_fps: z.coerce.number<string | number>().int().min(1, "Use 1 to 30").max(30, "Use 1 to 30"),
+    detect: z.boolean(),
+    detect_fps: z.coerce.number<string | number>().int().min(1, "Use 1 to 30").max(30, "Use 1 to 30"),
+    confidence: z.coerce.number<string | number>().min(15, "Use 15 to 95").max(95, "Use 15 to 95"),
+    classes: z.array(z.string()),
     kind: z.enum(["keep", "webcam", "network", "video"]),
     index: z.coerce.number<string | number>().int().min(0, "Use 0 to 15").max(15, "Use 0 to 15"),
     url: z.string().trim(),
@@ -31,6 +35,8 @@ const schema = z
   .superRefine((v, ctx) => {
     if (v.kind === "network" && !/^(rtsps?|https?):\/\/\S+$/i.test(v.url))
       ctx.addIssue({ code: "custom", path: ["url"], message: "Enter an address such as rtsp://192.168.1.20:554/stream1" });
+    if (v.detect && !v.classes.length)
+      ctx.addIssue({ code: "custom", path: ["classes"], message: "Choose at least one type" });
     if (v.kind === "video" && !v.video_id)
       ctx.addIssue({ code: "custom", path: ["video_id"], message: "Upload a video" });
   });
@@ -111,6 +117,10 @@ export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose
       group_id: camera?.group?.id ?? "",
       max_width: String(camera?.max_width ?? 1280),
       target_fps: camera?.target_fps ?? 10,
+      detect: camera?.detection.enabled ?? true,
+      detect_fps: camera?.detection.fps ?? 10,
+      confidence: Math.round((camera?.detection.confidence ?? 0.4) * 100),
+      classes: camera?.detection.classes ?? ["person"],
       kind: camera ? "keep" : "webcam",
       index: 0,
       url: "",
@@ -121,6 +131,7 @@ export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose
     },
   });
   const kind = useWatch({ control, name: "kind" });
+  const detect = useWatch({ control, name: "detect" });
   const showErrors = (error: Error) => {
     if (!(error instanceof ApiError)) return;
     for (const { field, message } of error.fieldErrors) {
@@ -132,7 +143,9 @@ export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose
   const save = useAction<Values>({
     run: (v) => {
       const { name, location, target_fps } = v;
-      const body = { name, location, target_fps, group_id: v.group_id || null, max_width: Number(v.max_width), source: toSource(v) };
+      const body = { name, location, target_fps, group_id: v.group_id || null, max_width: Number(v.max_width), source: toSource(v),
+        detection: { enabled: v.detect, fps: v.detect_fps, confidence: v.confidence / 100, classes: v.classes.length ? v.classes : ["person"] },
+      };
       return camera
         ? api(`/cameras/${camera.id}`, { method: "PUT", body })
         : api("/cameras", { method: "POST", body });
@@ -227,6 +240,35 @@ export function CameraFormDialog({ camera, onClose }: { camera?: Camera; onClose
             {(p) => <Input {...p} {...register("target_fps")} type="number" min={1} max={30} />}
           </Field>
         </div>
+
+        <fieldset className="space-y-4 border-t border-line pt-4">
+          <legend className="sr-only">Detection</legend>
+          <label className="flex items-center gap-2.5">
+            <input type="checkbox" {...register("detect")} className="size-4 accent-info" />
+            Detect and track objects
+          </label>
+          {detect && (
+            <>
+              <div role="group" aria-label="Types to detect" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {CLASSES.map((name) => (
+                  <label key={name} className="flex items-center gap-2.5">
+                    <input type="checkbox" value={name} {...register("classes")} className="size-4 accent-info" />
+                    {name}
+                  </label>
+                ))}
+              </div>
+              {errors.classes && <p role="alert" className="text-[13px] text-critical">{errors.classes.message}</p>}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Minimum confidence, %" hint="Higher means fewer false detections, but more misses." error={errors.confidence?.message}>
+                  {(p) => <Input {...p} {...register("confidence")} type="number" min={15} max={95} step={5} />}
+                </Field>
+                <Field label="Analysed frames per second" hint="Below 5, people who move fast may get a new number." error={errors.detect_fps?.message}>
+                  {(p) => <Input {...p} {...register("detect_fps")} type="number" min={1} max={30} />}
+                </Field>
+              </div>
+            </>
+          )}
+        </fieldset>
 
         <div aria-live="polite">
           {test.isPending && <p className="text-muted">Connecting to the camera…</p>}

@@ -70,6 +70,7 @@ export type SystemStatus = {
     restarts: number;
     memory_bytes: number | null;
     active_cameras: number;
+    detector: DetectorStatus;
     video_viewers: number;
     live_connections: number;
   };
@@ -86,6 +87,34 @@ export type CameraStatus = {
   captured_fps: number | null;
   processed_fps: number | null;
   latency_ms: number | null;
+  detection_fps: number | null;
+  detection_delay_ms: number | null;
+};
+export type DetectorStatus = {
+  state: "idle" | "loading" | "ready" | "failed";
+  error: string | null;
+  model: string | null;
+  device: string | null;
+  frames_per_second: number | null;
+  skipped_per_second: number | null;
+  batch_size: number | null;
+  inference_ms: number | null;
+  busy_percent: number | null;
+};
+export type DetectionOptions = { enabled: boolean; fps: number; confidence: number; classes: string[] };
+export type DetectionModel = { name: string; description: string; license: string; installed: boolean };
+export type Track = {
+  id: string;
+  session_id: string;
+  track_number: number;
+  class_name: string;
+  status: "active" | "lost" | "ended";
+  first_seen_at: string;
+  last_seen_at: string;
+  best_confidence: number;
+  mean_confidence: number;
+  /** Seconds since first seen, then x and y as fractions of the picture. */
+  path: [number, number, number][];
 };
 export type CameraGroup = { id: string; name: string };
 export type Video = { id: string; original_name: string; size_bytes: number; width: number; height: number };
@@ -102,6 +131,7 @@ export type Camera = {
   loop_video: boolean | null;
   max_width: number;
   target_fps: number;
+  detection: DetectionOptions;
   is_enabled: boolean;
   last_connected_at: string | null;
   live: CameraStatus;
@@ -111,5 +141,5 @@ export type CameraSource =
   | { kind: "network"; url: string; username?: string; password?: string }
   | { kind: "video"; video_id: string; loop: boolean };
 export type CameraTest = { ok: boolean; error: string | null; width: number | null; height: number | null; image: string | null };
-export type HealthEntry = Omit<CameraStatus, "camera_id" | "width" | "height"> & { observed_at: string };
+export type HealthEntry = Pick<CameraStatus, "status" | "error" | "captured_fps" | "processed_fps" | "latency_ms"> & { observed_at: string };
 export type SurveillanceStatus = { total: number; enabled: number; online: number; cameras: CameraStatus[] };

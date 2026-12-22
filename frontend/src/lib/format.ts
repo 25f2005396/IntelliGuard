@@ -86,3 +86,10 @@ export function describeDevice(userAgent: string | null): string {
     )?.[1] ?? "unknown system";
   return `${browser} on ${system}`;
 }
+
+/** For short periods: "4.2 s" or "3 min 20 s". */
+export function formatSeconds(from: string, to: string): string {
+  const seconds = Math.max(0, (Date.parse(to) - Date.parse(from)) / 1000);
+  if (seconds < 60) return `${seconds.toFixed(1)} s`;
+  return `${Math.floor(seconds / 60)} min ${Math.floor(seconds % 60)} s`;
+}
