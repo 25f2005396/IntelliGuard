@@ -60,7 +60,7 @@
 - [x] Email alerts, tested against a simulated mail server
 - [~] Email through a real provider with TLS: not tested, no account was available
 - [~] Accuracy of events on surveillance footage: not measured, planned for Phase 9
-- [ ] Creating an incident by hand
+- [x] Creating an incident by hand (built in Phase 6)
 
 ## Phase 5: advanced vision
 
@@ -78,7 +78,14 @@
 
 ## Phase 6: intelligence engine
 
-- [ ] Correlation, priority, explanations, anomaly baselines, incident graph
+- [x] Grouping by object, camera and rules across linked cameras, with the reason stored for each link
+- [x] Correlation rules with types, scope, time and order; repeats told apart
+- [x] Calculated priority with zone importance and type weights, shown part by part; people can override it
+- [x] Interactive incident graph, usable with the keyboard
+- [x] Unreachable cameras as events
+- [x] Unusual movement per camera with a baseline set by a person, reasons and a measured false-report share
+- [~] Accuracy of unusual movement: measured on simulated paths only
+- [x] Judging events, reporting missed ones
 
 ## Phase 7: language features
 

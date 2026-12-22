@@ -3,7 +3,7 @@
 Keys are UUIDs. Timestamps are UTC. Tables are migrated in the phase that first uses them, so the
 schema never contains tables without code behind them.
 
-## Migrated (Phases 1 to 5)
+## Migrated (Phases 1 to 6)
 
 | Table | Key columns | Notes |
 |---|---|---|
@@ -37,14 +37,18 @@ schema never contains tables without code behind them.
 | `face_embeddings` | `identity_id`, `encrypted_numbers`, `model` | Deleted when consent ends. No portrait is kept |
 | `identity_sightings` | `identity_id`, `camera_id`, `session_id`, `track_number`, `seen_at`, `similarity`, `status`, `reviewed_by` | Only for enrolled people |
 | `cameras`, `users` (added) | `schedule_id`; `email_alerts_from` | |
+| `correlation_rules` | `name` unique, `event_types` JSON, `scope`, `window_seconds`, `in_order`, `severity` | |
+| `incident_relationships` | `incident_id`, `source_event_id`, `target_event_id`, `kind`, `rule_name`, `severity`, `reason` | Never changed. Names are copied from the rule |
+| `anomaly_settings` | `camera_id` primary key, `is_enabled`, `allowed_rate`, `severity` | |
+| `anomaly_baselines` | `camera_id`, `covers_from`, `covers_until`, `samples` JSON, `sample_count`, `flagged_rate`, `created_by` | Numbers only. Emptied when a newer one replaces it |
+| `operator_feedback` | `event_id` unique, `camera_id`, `event_type`, `occurred_at`, `verdict`, `note`, `user_id` | `event_id` is null for missed events |
+| `incidents`, `zones`, `tracked_objects` (added) | `priority_score`, `priority_factors` JSON, `priority_set_by`, `opened_by`, `description`; `importance`; `anomaly_score` | Events about a camera have no track |
 
 ## Planned
 
 | Phase | Table | Key relationships and columns |
 |---|---|---|
-| 6 | `incident_relationships` | `source_event_id`, `target_event_id`, `relation`, `reason`, `score` |
 | 8 | `floor_plans`, `camera_placements` | Image key, position, coverage polygon |
 | 9 | `datasets`, `experiments`, `experiment_results` | Version, split checksums, configuration, seed, metrics |
-| 9 | `operator_feedback` | `event_id`, `verdict`, `user_id` |
 
 Images and video never enter the database, only a storage key and checksum.

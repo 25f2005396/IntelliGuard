@@ -254,13 +254,41 @@ The colour figures compare the same camera at different times. Between cameras w
 worse. Face accuracy was **not** measured: no labelled faces were available. Running, sudden movement and items
 are tested on constructed scenes only.
 
-## 9. Correlation and priority (planned)
+## 9. Correlation, priority, unusual movement and feedback
 
-- Events of several cameras and types join through configurable rules. The rule that joined them is stored
-  on the relationship, so every grouping can be explained.
-- Priority is a documented sum of zone importance, event type and combination weights. Detector
-  confidence is shown next to it and is never an input to severity.
-- Cross-camera matches are stored as scored candidates, never as merged identities.
+- **Grouping** (`services/correlation_service.py`). An event joins an open incident for the first reason that
+  fits: the same tracked object, the same camera within the time window, or a correlation rule for linked
+  cameras. Every link is a row in `incident_relationships` with its reason in words. The same rule and object
+  again shortly after is a *repeat* and adds nothing to the priority.
+- **Correlation rules** (`rules/correlation.py`). An operator names two to five types of events, a scope, a time
+  and optionally their order. When all have happened, the incident gets at least the chosen priority.
+- **Priority** (`rules/priority.py`). A sum from 0 to 100: severity of the rule (0, 20, 40, 60, 80), importance of
+  the zone (-10, 0, +10), weight of the event type (-40 to 40, set by an administrator), and 5 for each further
+  type of event, at most 10. The strongest event counts. Every part is stored and shown. Detection confidence
+  is not an input. A person can set the priority; the calculation then goes on beside it, and a rise still
+  raises an alert.
+- **Unreachable cameras** are events after 30 seconds. They join an incident of the same camera. Stopping a
+  camera on purpose is not an event.
+- **Unusual movement** (`rules/anomaly.py`). Each finished track becomes 13 numbers: time in view, speeds,
+  distance, directness, turns, where it began and ended, others in view, and time of day. It is as unusual as
+  its mean distance to the five most similar tracks of the baseline. Only a person sets a baseline, from
+  tracks that led to no event, so nothing drifts unseen. Until then the camera says "calibrating". A quarter of
+  the baseline is held back to measure how much normal movement would be reported. Time of day counts only
+  when the baseline covers a whole day.
+- **Feedback**. People judge events as right, wrong or needing review, and report missed ones. It is used to
+  measure, and never changes a model or threshold by itself.
+
+### Measured on this laptop
+
+| What | Result |
+|---|---|
+| Unusual movement, **simulated** paths, baseline of 1000, limit 1% | 0.7% of normal paths reported; found 99% of fast, 100% of lingering and pacing, 89% of wrong-way and 100% of night-time ones |
+| The same with an Isolation Forest, which was tried first | 1.1% reported; found 9%, 100%, 100%, 4% and 6% |
+| Judging one track / learning a baseline of 5000 | 0.4 ms / 40 ms |
+| Recording an event with grouping and priority | 7 ms in a new incident, 26 ms in one with 300 events |
+
+Simulated paths are much tidier than real ones, so expect worse results at a real site. The page shows the
+measured share for each camera and what people judged.
 
 ## 10. Language features (planned)
 
@@ -292,6 +320,8 @@ uncited claims are rejected.
 | 17 | Activities from joints and boxes with rules, not a trained action model | No labelled footage of this site; every result can be explained | Fewer activities; thresholds are general |
 | 18 | YuNet (MIT) and SFace (Apache-2.0) instead of InsightFace | InsightFace weights are for non-commercial research only | Somewhat less accurate on turned faces |
 | 19 | Colour histograms instead of a re-identification network | No extra model, 0.2 ms, easy to explain | Confuses people who dress alike |
+| 20 | Nearest neighbours instead of an Isolation Forest for unusual movement | Found movement that differs in one way only, which the forest missed; no randomness | Keeps the numbers of up to 5000 tracks |
+| 21 | Links between events carry a reason, not a score | They follow from rules, so a probability would be invented | None |
 
 ## 12. Risks
 

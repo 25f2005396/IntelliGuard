@@ -2,10 +2,11 @@
 
 Adaptive AI surveillance and security intelligence platform, built in tested phases.
 
-**Current state: Phases 1 to 5.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
+**Current state: Phases 1 to 6.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
 tracking of people, vehicles and bags work. Zones, boundaries, stay limits and schedules turn them into
 events with evidence, alerts and incidents. Falls, running, items left behind, possible movements between
-cameras and optional face recognition work too. Search and analytics are not built yet.
+cameras and optional face recognition work too. Related events are correlated into explained, prioritised
+incidents, and unusual movement is found. Search and analytics are not built yet.
 See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for exactly what works.
 
 ## Install
@@ -45,6 +46,8 @@ a throwaway database. The browser tests use Microsoft Edge and ports 3100 and 81
 | Report falls or items left behind | Activities, Add activity rule |
 | Suggest where people went | Movements, Link cameras, with the time it takes to walk |
 | Recognise enrolled people | Enrolled People, with their consent; then switch it on in System Settings and for the camera |
+| Find unusual movement | Unusual Movement, Set baseline, after a few ordinary days |
+| Combine events that belong together | Event Correlation, Add correlation rule |
 | Report only outside working hours | Schedules, Add schedule, then choose it in the zone or the camera |
 | Handle an alert | Open it from the bell, check the evidence, then acknowledge, investigate and resolve |
 | Get alerts by email | Set `IG_SMTP_HOST` and the options near it in `backend\.env`, then Your account, Notifications |

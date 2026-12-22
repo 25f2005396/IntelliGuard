@@ -7,7 +7,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 - Errors return `{"error": {"code", "message", "details", "request_id"}}`.
 - `401` not signed in, `403` missing permission, `409` conflict, `422` invalid input, `429` rate limited.
 
-## Implemented (Phases 1 to 5)
+## Implemented (Phases 1 to 6)
 
 | Method and path | Requires |
 |---|---|
@@ -49,16 +49,22 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `PUT /associations/{id}/review` | `incidents.manage` and `evidence.view` |
 | `GET /identities`, `GET /identity-sightings`, `PUT /identity-sightings/{id}/review` | `identities.view` |
 | `POST /identities`, `PUT` and `DELETE /identities/{id}`, `POST` and `DELETE /identities/{id}/portraits` | `identities.manage` |
+| `POST /incidents`, `PUT /incidents/{id}/priority` (null returns to the calculated one) | `incidents.manage` |
+| `GET /intelligence/correlations?incident_id=`, `GET /correlation-rules` | `incidents.view` |
+| `POST /correlation-rules`, `PUT` and `DELETE /correlation-rules/{id}` | `zones.manage` |
+| `GET /analytics/anomalies` | `incidents.view` |
+| `PUT /analytics/anomalies/{camera_id}`, `POST /analytics/anomalies/{camera_id}/calibrate` | `zones.manage` |
+| `GET /feedback` | `incidents.view` |
+| `PUT /events/{id}/feedback`, `POST /feedback/missed` | `incidents.manage` |
 | `GET /health/live`, `/health/ready` (no base path) | Public |
 
 ## Planned
 
 | Phase | Endpoints |
 |---|---|
-| 6 | `/intelligence/correlations`, `/analytics/anomalies` |
 | 7 | `/intelligence/search`, `/intelligence/incidents/{id}/analysis` |
 | 8 | `/floor-plans`, `/analytics/heatmaps` |
-| 9 | `/datasets`, `/experiments`, `/feedback` |
+| 9 | `/datasets`, `/experiments` |
 | 10 | `/analytics/overview`, `/analytics/events`, `/analytics/cameras`, `/reports` |
 
 ## Live video
