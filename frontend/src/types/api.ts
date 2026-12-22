@@ -333,6 +333,54 @@ export type AnomalyCamera = {
   reviewed_false: number;
 };
 
+export type SearchFilters = {
+  target: "events" | "incidents" | "cameras";
+  camera_ids: string[];
+  rule_names: string[];
+  event_types: EventType[];
+  severities: Severity[];
+  statuses: IncidentStatus[];
+  evidence: "any" | "clip" | "snapshot" | "missing" | null;
+  objects: string[];
+  track_number: number | null;
+  since: string | null;
+  until: string | null;
+  hours: [string, string] | null;
+  weekdays: number[];
+  words: string[];
+};
+export type SearchResult = {
+  filters: SearchFilters;
+  understood: { field: keyof SearchFilters; text: string }[];
+  problems: string[];
+  total: number;
+  is_limited: boolean;
+  page: number;
+  page_size: number;
+  events: SecurityEvent[];
+  incidents: Incident[];
+  cameras: { camera_id: string | null; camera_name: string; events: number; last_event_at: string }[];
+};
+export type Source = { kind: "event" | "evidence" | "incident" | "track" | "camera" | "action" | "movement"; id: string; label: string; at: string | null };
+export type Statement = { text: string; basis: "fact" | "interpretation"; sources: Source[] };
+export type Analysis = {
+  incident_id: string;
+  number: number;
+  title: string;
+  generated_at: string;
+  summary: Statement[];
+  timeline: { at: string; kind: "event" | "end" | "alert" | "person"; text: string; source: Source }[];
+  cameras: { camera_id: string | null; name: string; source_type: string | null; events: number; interruptions: Statement[] }[];
+  observations: Statement[];
+  rules: Statement[];
+  confidence: Statement[];
+  interpretations: Statement[];
+  related: { incident_id: string; number: number; title: string; status: IncidentStatus; priority: Severity; last_event_at: string; reason: string }[];
+  evidence: { evidence_id: string; event_id: string; kind: "snapshot" | "clip"; starts_at: string; ends_at: string; sha256: string }[] | null;
+  review_steps: Statement[];
+  limitations: string[];
+};
+
 /** Two observations at different cameras that look alike. Never proof that it is the same person. */
 export type Review = "possible" | "confirmed" | "rejected";
 export type CameraLink = { id: string; from_camera_id: string; to_camera_id: string; min_seconds: number; max_seconds: number; both_ways: boolean };

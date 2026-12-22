@@ -39,12 +39,36 @@ test("related events form one explained incident, which people prioritise and ju
   const facts = page.getByRole("region", { name: "Incident", exact: true });
   await expect(facts.getByText("high importance of this zone")).toBeVisible();
   await expect(facts.getByText(/combination “Long visit” makes it critical/)).toBeVisible();
+
+  await page.getByRole("link", { name: "Investigate" }).click();
+  const summary = page.getByRole("region", { name: "Summary" });
+  await expect(summary.getByText(/events were recorded at Archive within/)).toBeVisible();
+  await expect(summary.getByText(/No person has confirmed it/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Interpretations, not facts" }).getByText(/fit the correlation rule “Long visit”/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "What a person should do next" }).getByText(/^1\.Acknowledge the incident/)).toBeVisible();
+  await summary.getByRole("button", { name: /^Restricted zone entry, Archive/ }).first().click();
+  await expect(dialog.getByRole("region", { name: "Why this was reported" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Open incident" }).click();
+
   await page.getByRole("button", { name: "Right", exact: true }).click();
   await expect(page.getByText(/^Right, says E2E Root/)).toBeVisible();
   await page.getByLabel("Priority").selectOption("Low");
   await expect(facts.getByText("Set by E2E Root.")).toBeVisible();
   await page.getByRole("button", { name: "Use calculated priority" }).click();
   await expect(page.getByText("Priority calculated again: critical")).toBeVisible();
+
+  await page.goto("/search");
+  await page.getByLabel("Question").fill("Show people entering the shelf after 1 January 2020");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Remove filter: rule Shelves" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /restricted zone “Shelves”/ }).first()).toBeVisible();
+  await page.getByLabel("Question").fill("Which cameras recorded loitering?");
+  await page.getByLabel("Question").press("Enter");
+  await expect(page.getByRole("row", { name: /^Archive/ })).toBeVisible();
+  await page.getByLabel("Question").fill("events in the kitchen");
+  await page.getByLabel("Question").press("Enter");
+  await expect(page.getByText(/No zone or camera is called “kitchen”/)).toBeVisible();
 
   await page.goto("/anomalies");
   await expect(page.getByRole("row", { name: /Archive.*Calibrating.*of 100 tracks needed/ })).toBeVisible();

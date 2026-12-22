@@ -1,5 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { EventView } from "@/components/event-view";
@@ -21,7 +22,7 @@ function Details({ incident }: { incident: IncidentDetail }) {
   return (
     <>
       <title>{`Incident ${incident.number} · IntelliGuard X`}</title>
-      <PageHeader title={incident.title} description={`Incident ${incident.number}, ${incident.camera_name}`} actions={<StatusActions incident={incident} />} />
+      <PageHeader title={incident.title} description={`Incident ${incident.number}, ${incident.camera_name}`} actions={<div className="flex flex-wrap items-center gap-2"><Link href={`/investigator?incident=${incident.id}`} className="px-2 text-info hover:underline">Investigate</Link><StatusActions incident={incident} /></div>} />
       <div className="grid items-start gap-4 xl:grid-cols-[1fr_22rem]">
         <div className="min-w-0 space-y-4">
           {incident.description && <Panel title="Description"><p className="whitespace-pre-wrap break-words p-4">{incident.description}</p></Panel>}

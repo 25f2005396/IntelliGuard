@@ -56,7 +56,7 @@ test("a new user sets a password, sees only permitted pages and loses access whe
   await signIn(viewer, "e2e-viewer", "purple lamp orbit");
   const nav = viewer.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Observability" })).toBeVisible();
-  await expect(nav.getByRole("link")).toHaveText(["Command Center", "Live Surveillance", "Cameras", "Alerts", "Incidents", "Events", "Event Correlation", "Unusual Movement", "Zones and Boundaries", "Activities", "Schedules", "Observability"]);
+  await expect(nav.getByRole("link")).toHaveText(["Command Center", "Live Surveillance", "Cameras", "Alerts", "Incidents", "Events", "Search", "Incident Investigator", "Event Correlation", "Unusual Movement", "Zones and Boundaries", "Activities", "Schedules", "Observability"]);
   await viewer.goto("/users");
   await expect(viewer.getByRole("alert").filter({ hasText: "Your role does not allow this action." })).toBeVisible();
 
