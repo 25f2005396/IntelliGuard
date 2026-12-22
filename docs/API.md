@@ -7,7 +7,7 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 - Errors return `{"error": {"code", "message", "details", "request_id"}}`.
 - `401` not signed in, `403` missing permission, `409` conflict, `422` invalid input, `429` rate limited.
 
-## Implemented (Phases 1 to 8)
+## Implemented (Phases 1 to 9)
 
 | Method and path | Requires |
 |---|---|
@@ -61,12 +61,16 @@ Base path `/api/v1`. Interactive reference: `http://localhost:8000/docs` (develo
 | `GET /feedback` | `incidents.view` |
 | `PUT /events/{id}/feedback`, `POST /feedback/missed` | `incidents.manage` |
 | `GET /health/live`, `/health/ready` (no base path) | Public |
+| `GET /datasets`, `GET /experiments`, `GET /experiments/{id}`, `GET /experiments/export` | `research.view` |
+| `GET /datasets/folders`, `POST /datasets`, `PATCH, DELETE /datasets/{id}` | `research.manage` |
+| `POST /experiments`, `POST /experiments/{id}/repeat`, `POST /experiments/{id}/cancel`, `DELETE /experiments/{id}` | `research.manage` |
+| `GET /research/models`, `GET /research/feedback` | `research.view` |
+| `GET /research/feedback/export` | `research.manage` |
 
 ## Planned
 
 | Phase | Endpoints |
 |---|---|
-| 9 | `/datasets`, `/experiments` |
 | 10 | `/analytics/overview`, `/analytics/events`, `/analytics/cameras`, `/reports` |
 
 ## Live video

@@ -59,7 +59,7 @@
 - [x] Browser notifications, tested with a simulated notification service of the browser
 - [x] Email alerts, tested against a simulated mail server
 - [~] Email through a real provider with TLS: not tested, no account was available
-- [~] Accuracy of events on surveillance footage: not measured, planned for Phase 9
+- [~] Accuracy of events on surveillance footage: detection and tracking are measured on public data in Phase 9; events need labelled footage
 - [x] Creating an incident by hand (built in Phase 6)
 
 ## Phase 5: advanced vision
@@ -109,7 +109,15 @@
 
 ## Phase 9: research lab
 
-- [ ] Datasets, benchmarks, experiments, operator feedback
+- [x] Datasets with versions, licence, checks of labels, separation of splits, statistics and checksums
+- [x] Experiments for detection, pose models, tracking and unusual movement: queue, progress, cancel, repeat, export
+- [x] Comparison on the same data; precision and recall curves; speed, processor, GPU and memory
+- [x] Precision by operators' judgements, effect of another confidence limit, export for error analysis
+- [x] Models with checksums and the history of changes
+- [x] Real measurements on Penn-Fudan and MOT15 (see the architecture document)
+- [~] Accuracy on footage of the own site: needs labelled footage of that site
+- [~] Joint accuracy of pose models: only their boxes are measured, the datasets here have no joints
+- [ ] Training of models in the application: left out on purpose, so nothing is retrained unnoticed
 
 ## Phase 10: enterprise operations
 

@@ -346,7 +346,56 @@ At most 50,000 records are looked through for one question; the page says so whe
 | Heatmap of 1, 7, 30, 90 days | 39, 59, 324, 456 ms |
 | Size of one stored half hour | about 3.5 KB |
 
-## 12. Decisions
+## 12. Research lab
+
+- **Datasets** are folders below `storage/datasets`: YOLO labels for detection, MOTChallenge for tracking, JSON
+  lines for movement. Registering one makes a version: every file is hashed and every label checked. The same
+  picture in two splits, or a dataset without test data, is an error and cannot be used. Files are never changed.
+- **Experiments** (`services/research_service.py`) wait in the database and run one at a time in their own
+  process (`research/worker.py`), which gets no secrets and no database. It hashes the data again first, so a
+  result always belongs to the registered version. Settings, seed, versions, code checksum and hardware are kept.
+- **Measures** (`research/metrics.py`) are written from the published definitions of COCO, CLEAR MOT, IDF1 and
+  HOTA, and tested on cases worked out by hand. They have not been compared with the official tools.
+  Differences: no "crowd" or ignored regions, and no limit of 100 boxes for each picture.
+- The lab compares only results with the same dataset version, split and selection.
+- **Operator feedback** gives precision per type of event, and what another confidence limit would have kept.
+  It never changes a setting or trains a model. The history of models in use comes from the audit log.
+- Models are not trained here. A retrained model needs an entry in `vision/models.py` with its checksum.
+
+### Measured on this laptop (RTX 4050, one picture at a time, no camera running)
+
+Penn-Fudan, 124 test photos, 295 labelled people, lowest confidence 35%:
+
+| Model | mAP50-95 | mAP50 | Precision | Recall | Latency, average and 95% | GPU memory |
+|---|---|---|---|---|---|---|
+| yolo26n | 86.5% | 97.2% | 70.2% | 99.7% | 18.4, 19.6 ms | 216 MB |
+| yolo26s (in use) | 88.9% | 96.7% | 64.6% | 100% | 17.1, 17.7 ms | 390 MB |
+| yolo26m | 89.2% | 95.9% | 61.5% | 100% | 18.5, 19.3 ms | 726 MB |
+| yolo26s-pose | 86.4% | 95.1% | 75.7% | 98.0% | 18.4, 19.1 ms | not measured alone |
+
+Precision is too low here: a look at six photos showed that the "false" boxes are real people whom the dataset does
+not label, such as cyclists and people half hidden. These are easy, large people by day. YOLO may have seen
+similar photos in training, so expect less on real cameras.
+
+MOT15, seven test videos, 30,143 labelled boxes, yolo26s with ByteTrack:
+
+| Pictures used | HOTA | IDF1 | MOTA | Identity switches | Precision | Recall |
+|---|---|---|---|---|---|---|
+| All | 46.6% | 60.6% | 43.7% | 217 | 69.7% | 78.5% |
+| Every third | 46.0% | 59.2% | 46.6% | 235 | 74.1% | 75.2% |
+
+Identities are therefore often lost in crowds and with moving cameras, which many of these videos have.
+
+Unusual movement, 2,500 **simulated** test paths, 1% of normal ones may be reported:
+
+| Approach | AUROC | Precision | Recall | False positive rate |
+|---|---|---|---|---|
+| Nearest neighbours (in use) | 99.8% | 97.7% | 94.8% | 0.55% |
+| Isolation forest | 94.8% | 91.1% | 42.8% | 1.05% |
+
+Simulated paths say which approach is better at such cases, not how well it works at a real site.
+
+## 13. Decisions
 
 | # | Decision | Why | Trade-off |
 |---|---|---|---|
@@ -374,8 +423,10 @@ At most 50,000 records are looked through for one question; the page says so whe
 | 22 | Fixed rules instead of a language model for search and analysis | Works offline, always the same answer, cannot invent anything | Understands only the phrases it knows; English only |
 | 23 | Movement is kept as totals per half hour | Long comparisons without long histories of people | Questions about single ways can be answered only for 7 days |
 | 24 | Areas are linked to zones by hand | Needs no calibration of cameras | The map shows the area of an event, not the exact spot |
+| 25 | Own measures instead of pycocotools and TrackEval | No compiler and no further packages needed | Small differences from published numbers are possible |
+| 26 | Datasets stay in folders on the server | They are large, and licences often forbid passing them on | Someone with access to the server must copy them |
 
-## 13. Risks
+## 14. Risks
 
 | Risk | Impact | Response |
 |---|---|---|
@@ -389,7 +440,7 @@ At most 50,000 records are looked through for one question; the page says so whe
 | Surveillance law and consent | Legal exposure | Retention limits, audit trail, no demographic or emotion inference |
 | SQLite allows one writer | Contention from many cameras | Batch observation writes; PostgreSQL for larger sites |
 
-## 14. Conventions
+## 15. Conventions
 
 - Python: Ruff for lint and format, type hints, 100 columns. TypeScript: strict mode, ESLint.
 - Every schema change is an Alembic migration that also downgrades. A test fails if models and

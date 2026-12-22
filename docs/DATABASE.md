@@ -3,7 +3,7 @@
 Keys are UUIDs. Timestamps are UTC. Tables are migrated in the phase that first uses them, so the
 schema never contains tables without code behind them.
 
-## Migrated (Phases 1 to 8)
+## Migrated (Phases 1 to 9)
 
 | Table | Key columns | Notes |
 |---|---|---|
@@ -47,11 +47,12 @@ schema never contains tables without code behind them.
 | `camera_placements` | `floor_plan_id`, `camera_id` unique, `x`, `y`, `direction`, `angle`, `reach` | An estimate drawn by hand |
 | `floor_areas` | `floor_plan_id`, `name`, `kind`, `polygon` JSON, `zone_id` | |
 | `movement_totals` | `camera_id`, `starts_at`, `subject` (unique together), `minutes`, `observed_seconds`, `tracks`, `seconds`, `peak`, `cells` JSON, `zones` JSON | No track numbers. Kept for `IG_ANALYTICS_RETENTION_DAYS` |
+| `datasets` | name and version unique, folder, kind, license, checksum, statistics, problems | A checked version; files stay in `storage/datasets` |
+| `experiments` | dataset_id (restrict), config, status, metrics, rows, curve, environment, repeat_of | Results are never edited |
 
 ## Planned
 
 | Phase | Table | Key relationships and columns |
 |---|---|---|
-| 9 | `datasets`, `experiments`, `experiment_results` | Version, split checksums, configuration, seed, metrics |
 
 Images and video never enter the database, only a storage key and checksum.

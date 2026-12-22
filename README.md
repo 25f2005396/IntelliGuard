@@ -2,13 +2,14 @@
 
 Adaptive AI surveillance and security intelligence platform, built in tested phases.
 
-**Current state: Phases 1 to 8.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
+**Current state: Phases 1 to 9.** Sign-in, roles, audit log, cameras, live monitoring, and detection and
 tracking of people, vehicles and bags work. Zones, boundaries, stay limits and schedules turn them into
 events with evidence, alerts and incidents. Falls, running, items left behind, possible movements between
 cameras and optional face recognition work too. Related events are correlated into explained, prioritised
 incidents, and unusual movement is found. Records can be searched in
 plain English. Floor plans show what happens where, and
-heatmaps show how busy places are. Reports and the research lab are not built yet.
+heatmaps show how busy places are. Models can be measured and compared on labelled data. Reports are not
+built yet.
 See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for exactly what works.
 
 ## Install
@@ -54,6 +55,7 @@ a throwaway database. The browser tests use Microsoft Edge and ports 3100 and 81
 | Understand an incident | Incident Investigator, or Investigate on the page of the incident |
 | Find unusual movement | Unusual Movement, Set baseline, after a few ordinary days |
 | Combine events that belong together | Event Correlation, Add correlation rule |
+| Compare models | In `backend`: `.venv\Scripts\python -m app.cli prepare-dataset simulated-movement`; then Dataset Management, Register dataset; then Model Evaluation Lab |
 | Report only outside working hours | Schedules, Add schedule, then choose it in the zone or the camera |
 | Handle an alert | Open it from the bell, check the evidence, then acknowledge, investigate and resolve |
 | Get alerts by email | Set `IG_SMTP_HOST` and the options near it in `backend\.env`, then Your account, Notifications |
