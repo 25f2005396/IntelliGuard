@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, Facts, Panel } from "@/components/ui/display";
 import { useAction } from "@/hooks/use-action";
 import { useMe } from "@/hooks/use-me";
-import { fetchFile } from "@/lib/api";
+import { fetchFile, saveFile } from "@/lib/api";
 import { formatBytes, formatDateTime, formatSeconds } from "@/lib/format";
 import { describeEnd, describeEvidence, EVENT_TYPES, GROUPING, MOMENTS } from "@/lib/security";
 import type { Evidence, SecurityEvent } from "@/types/api";
@@ -16,13 +16,7 @@ function DownloadButton({ item }: { item: Evidence }) {
   const download = useAction({
     run: () => fetchFile(`/evidence/${item.id}/download`),
     refresh: ["audit"],
-    onSuccess: ({ blob, name }) => {
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-    },
+    onSuccess: saveFile,
   });
   if (!can("evidence.manage")) return null;
   return <Button disabled={download.isPending} onClick={() => download.mutate()}>Download {item.kind}, {formatBytes(item.size_bytes)}</Button>;

@@ -1,7 +1,7 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, Bell, CalendarClock, Cctv, ChevronDown, FileSearch, FileVideo, Flame, Footprints, KeyRound, LayoutDashboard, ListTree, LogOut, Map, Menu, MonitorPlay, Route, ScrollText, Search, Settings, Share2, ShieldAlert,
+  Activity, Bell, CalendarClock, Cctv, ChartLine, ChevronDown, Database, FileSearch, FileVideo, Flame, FlaskConical, Footprints, KeyRound, LayoutDashboard, ListTree, LogOut, Map, Menu, MonitorPlay, Route, ScrollText, Search, Settings, Share2, ShieldAlert,
   SquareDashed, UserRound, UserRoundCheck, Users, Waypoints, X,
 } from "lucide-react";
 import Link from "next/link";
@@ -53,6 +53,14 @@ const NAV = [
       { href: "/zones", label: "Zones and Boundaries", icon: SquareDashed, needs: "cameras.view" },
       { href: "/activities", label: "Activities", icon: Footprints, needs: "cameras.view" },
       { href: "/schedules", label: "Schedules", icon: CalendarClock, needs: "cameras.view" },
+    ],
+  },
+  {
+    group: "Research",
+    items: [
+      { href: "/lab", label: "Model Evaluation Lab", icon: FlaskConical, needs: "research.view" },
+      { href: "/datasets", label: "Dataset Management", icon: Database, needs: "research.view" },
+      { href: "/experiments", label: "Experiment Tracking", icon: ChartLine, needs: "research.view" },
     ],
   },
   {

@@ -32,6 +32,7 @@ from alembic.config import Config  # noqa: E402
 
 from app.cli import create_admin  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.research.imports import simulated_movement  # noqa: E402
 
 
 def write_footage(path: Path, frames: int, size: tuple[int, int], grain: int) -> None:
@@ -76,6 +77,33 @@ for box in ((60, 60, 560, 740), (560, 60, 1140, 400), (560, 400, 1140, 740)):
     cv2.rectangle(sheet, box[:2], box[2:], (90, 90, 90), 8)
 cv2.imwrite(str(footage / "plan.png"), sheet)
 
+
+def write_datasets(root: Path) -> None:
+    """Two photos with known objects, and simulated movement."""
+    photos = {
+        ("test", "bus"): [
+            ("0", 48, 398, 245, 902),
+            ("0", 669, 392, 809, 877),
+            ("0", 221, 405, 344, 857),
+            ("1", 17, 231, 801, 768),
+        ],
+        ("val", "zidane"): [("0", 743, 48, 1141, 714), ("0", 122, 197, 1111, 711)],
+    }
+    for (split, name), objects in photos.items():
+        for kind in ("images", "labels"):
+            (root / "photos" / kind / split).mkdir(parents=True, exist_ok=True)
+        height, width = cv2.imread(str(library / "assets" / f"{name}.jpg")).shape[:2]
+        shutil.copy(library / "assets" / f"{name}.jpg", root / "photos" / "images" / split)
+        rows = [
+            f"{c} {(a + e) / 2 / width} {(b + f) / 2 / height} {(e - a) / width} {(f - b) / height}"
+            for c, a, b, e, f in objects
+        ]
+        (root / "photos" / "labels" / split / f"{name}.txt").write_text("\n".join(rows))
+    (root / "photos" / "classes.txt").write_text("person\nbus\n")
+    simulated_movement(root / "simulated-movement")
+
+
+write_datasets(folder / "datasets")
 account = json.loads(Path(__file__).with_name("account.json").read_text())
 command.upgrade(Config(backend / "alembic.ini"), "head")
 create_admin(account["username"], account["email"], "E2E Root", account["password"])

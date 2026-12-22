@@ -459,3 +459,60 @@ export type Sighting = {
   reviewed_at: string | null;
   reviewed_by: string | null;
 };
+export type ResearchKind = "detection" | "tracking" | "movement";
+export type Split = { items: number; annotations: number; classes: Record<string, number>; without_objects?: number; sequences?: { name: string; pictures: number; frame_rate: number; objects: number; annotations: number }[] };
+export type Dataset = {
+  id: string;
+  name: string;
+  version: number;
+  folder: string;
+  kind: ResearchKind | null;
+  description: string;
+  license: string;
+  source: string;
+  status: "checking" | "ready" | "invalid" | "failed";
+  error: string | null;
+  checksum: string;
+  statistics: { unit?: string; splits?: Record<"train" | "val" | "test", Split>; median_box_share?: number | null };
+  problems: { level: "error" | "warning"; text: string }[];
+  errors: number;
+  warnings: number;
+  author_label: string;
+  created_at: string;
+  progress: number | null;
+};
+export type ExperimentConfig = { split: "val" | "test"; model?: string; confidence?: number; device?: string; frame_step?: number; approach?: "nearest" | "isolation_forest"; allowed_rate?: number; limit: number; seed: number };
+export type Experiment = {
+  id: string;
+  name: string;
+  kind: ResearchKind;
+  dataset_id: string;
+  dataset_name: string;
+  dataset_version: number;
+  config: ExperimentConfig;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  error: string | null;
+  metrics: Record<string, number | null>;
+  repeat_of: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  author_label: string;
+  progress: number | null;
+};
+export type ExperimentDetail = Experiment & {
+  dataset_checksum: string;
+  rows: ({ name: string } & Record<string, number | null | string>)[];
+  curve: Record<string, number>[];
+  environment: Record<string, string | number>;
+  differs: string[] | null;
+};
+export type LabModels = {
+  models: (DetectionModel & { sha256: string; in_use: boolean; experiments: number })[];
+  deployments: { at: string; by: string; task: "detection" | "pose"; before: string; after: string }[];
+};
+export type FeedbackQuality = {
+  types: { event_type: EventType; reported: number; valid: number; false_positive: number; needs_review: number; missed: number; precision: number | null }[];
+  calibration: { confidence: number; valid_kept: number; false_kept: number }[];
+  current_confidences: number[];
+};

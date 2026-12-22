@@ -107,6 +107,15 @@ export async function fetchFile(path: string): Promise<{ blob: Blob; name: strin
   return { blob: await response.blob(), name };
 }
 
+/** Hands a fetched file to the browser as a download. */
+export function saveFile({ blob, name }: { blob: Blob; name: string }) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
 /** A token that has just been accepted by the server, for connections that cannot retry. */
 export async function freshToken(): Promise<string> {
   await api("/auth/me");
